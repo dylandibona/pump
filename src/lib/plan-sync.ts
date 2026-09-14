@@ -33,6 +33,12 @@ function getSavedRowVersion(): number {
   }
 }
 
+// Row version of the active plan as last fetched (0 for a pasted plan). Read by
+// the planted-moment engine (milestones.ts) to notice a newly picked-up version.
+export function getPlanRowVersion(): number {
+  return getSavedRowVersion();
+}
+
 function saveRowVersion(v: number): void {
   try {
     localStorage.setItem(ROW_VERSION_KEY, String(v));

@@ -1,6 +1,32 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import type { TrainerPlan, WorkoutSession } from "./types"
+import type { PlanExercise, PlanExerciseKind, PlanIntervalSpec, PlanSession, TrainerPlan, WorkoutSession } from "./types"
+
+// Plan slot kind. Absent or null means strength (plans through v17 never set
+// it). Route on this BEFORE reading sets / targetReps: cardio and intervals
+// slots normalize to sets 0 and targetReps "" by design, which is not malformed.
+export function planSlotKind(ex: PlanExercise): PlanExerciseKind {
+  return ex.kind ?? 'strength';
+}
+
+export function isStrengthSlot(ex: PlanExercise): boolean {
+  return planSlotKind(ex) === 'strength';
+}
+
+// Every slot is cardio or intervals: the session launches CardioWorkout
+// instead of GymWorkout. A session with no kind anywhere is never this.
+export function isNonStrengthSession(planSession: PlanSession): boolean {
+  return planSession.exercises.length > 0 && planSession.exercises.every(ex => !isStrengthSlot(ex));
+}
+
+export function intervalSpecSeconds(spec: PlanIntervalSpec): number {
+  return (spec.workSec + spec.restSec) * spec.rounds;
+}
+
+// "30s / 90s × 6"
+export function formatIntervalSpec(spec: PlanIntervalSpec): string {
+  return `${spec.workSec}s / ${spec.restSec}s × ${spec.rounds}`;
+}
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))

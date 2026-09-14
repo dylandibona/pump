@@ -14,6 +14,9 @@ export interface CardioEntry {
   avgHr?: number;       // BPM — average heart rate (live HR strap during a session)
   maxHr?: number;       // BPM — peak heart rate
   zoneSeconds?: number[]; // seconds spent in each HR zone (length 5, Z1..Z5) — live sessions only
+  // HR curve: 10-second downsample, live sessions only; legacy entries have none.
+  // t = whole seconds since start, bpm = the held reading at that tick.
+  hrSamples?: { t: number; bpm: number }[];
 }
 
 export interface GymSet {
@@ -24,12 +27,13 @@ export interface GymSet {
   isPlanned?: boolean; // true = placeholder slot from plan, not yet logged
 }
 
-// Per-exercise completion status. Auto-derived at session completion using
-// trainer thresholds (see storage.deriveExerciseStatus): skipped if no sets
-// logged, completed if ≥75% of planned sets AND load ≥70% of target,
-// partial otherwise. User can override from the summary screen.
-// 'substituted' is manual-only (mid-session swap — tracked via plannedName
-// in a later wave).
+// Per-exercise completion status. Auto-derived once at session completion
+// from set completion alone (see storage.deriveExerciseStatus): skipped if no
+// sets logged or <25% of planned sets, partial at 25-74%, completed at ≥75%.
+// Load never downgrades an exercise; the load signal reaches the trainer
+// through the BRIEF as "avg X vs target Y". User can override from the
+// summary screen. 'substituted' is manual-only (mid-session swap, tracked via
+// plannedName in a later wave).
 export type ExerciseStatus = 'completed' | 'partial' | 'skipped' | 'substituted';
 
 // Optional structured reason for partial/skipped status, captured via a
@@ -180,16 +184,46 @@ export interface ExerciseInfo {
 }
 
 // PUMP OS — PLAN types (loaded from TRAINER)
+
+// What a plan slot prescribes. Absent (or null) means 'strength': every plan
+// through v17 omits it, and the validator never writes a default, so readers
+// must treat absent as strength. Inert until Pass 2 routes on it.
+export type PlanExerciseKind = 'strength' | 'cardio' | 'intervals';
+
+// Flat interval prescription for kind 'intervals'. Kept simpler than
+// IntervalSequence on purpose; Pass 2 maps it across.
+export interface PlanIntervalSpec {
+  workSec: number;
+  restSec: number;
+  rounds: number;
+}
+
 export interface PlanExercise {
   name: string;
-  sets: number;
-  targetReps: string; // "10-12" or "10"
+  sets: number; // required for strength; normalized to 0 when a cardio/intervals slot omits it
+  targetReps: string; // "10-12" or "10"; normalized to "" when a cardio/intervals slot omits it
   targetWeight?: number; // undefined or 0 = bodyweight
   isBodyweight?: boolean;
   notes?: string;
   supersetWith?: string | null; // exercise name
   equipment?: 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight' | 'other';
   weightType?: 'total' | 'per_side';
+  kind?: PlanExerciseKind | null; // absent or null = 'strength'
+  targetDurationMin?: number | null; // kind 'cardio': prescribed duration in minutes
+  intervalSpec?: PlanIntervalSpec | null; // kind 'intervals': work / rest / rounds
+}
+
+// A plan-authored reward moment (registry consumed by Pass 3). The validator
+// preserves unknown keys on each moment, so Pass 3 can enrich moments without
+// another schema change. Inert until Pass 3.
+export interface PlanMoment {
+  id: string; // unique within the plan; doubles as the fire-once key
+  trigger: string; // opaque; the Pass 3 engine owns this vocabulary
+  backdrop?: string | null; // public asset path
+  wordmark?: string | null; // public asset path
+  copy?: string | null; // Pacifico line, used when there is no wordmark
+  sound?: string | null; // public asset path
+  [key: string]: unknown;
 }
 
 export interface PlanSession {
@@ -208,6 +242,7 @@ export interface TrainerPlan {
   progressionScheme?: string;
   sessions: PlanSession[];
   trainerNotes?: string;
+  moments?: PlanMoment[] | null; // reward moment registry; inert until Pass 3
 }
 
 // Storage data structure

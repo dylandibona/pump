@@ -164,6 +164,14 @@ export function SessionSummary({ session: initialSession, onClose, newPRs = [], 
     totalDuration: session.cardio.reduce((sum, c) => sum + (c.duration ?? 0), 0),
   } : null;
 
+  // Logged interval runs (show whenever intervals exist). A plan intervals
+  // session can have no exercises and no cardio, so this keeps it from reading
+  // as empty.
+  const intervalStats = session.intervals && session.intervals.length > 0 ? {
+    count: session.intervals.length,
+    totalDuration: session.intervals.reduce((sum, iv) => sum + iv.totalDuration, 0),
+  } : null;
+
   // Calculate duration
   const duration = session.endTime && session.startTime
     ? Math.round(
@@ -205,6 +213,9 @@ export function SessionSummary({ session: initialSession, onClose, newPRs = [], 
     if (cardioStats) {
       if (cardioStats.totalDistance > 0) parts.push(`${cardioStats.totalDistance.toFixed(2)} mi`);
       parts.push(formatTime(cardioStats.totalDuration));
+    }
+    if (intervalStats) {
+      parts.push(`${intervalStats.count} ${intervalStats.count === 1 ? 'interval' : 'intervals'}`);
     }
     return parts.join(' · ');
   })();
@@ -370,7 +381,55 @@ export function SessionSummary({ session: initialSession, onClose, newPRs = [], 
               )}
             </div>
           )}
+
+          {intervalStats && (
+            <div className={`grid grid-cols-2 gap-4 ${gymStats || cardioStats ? 'mt-4' : ''}`}>
+              <StatBox
+                value={intervalStats.count}
+                label="INTERVALS"
+                color="accent"
+                delay={0.85}
+              />
+              <StatBox
+                value={formatTime(intervalStats.totalDuration)}
+                label="INTERVAL TIME"
+                color="accent"
+                delay={0.9}
+              />
+            </div>
+          )}
         </motion.div>
+
+        {/* Interval Breakdown: name, total time, round structure per run. */}
+        {session.intervals && session.intervals.length > 0 && (
+          <motion.div
+            className="glass rounded-2xl p-6"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.9 }}
+          >
+            <p className="text-xs tracking-[0.3em] text-muted-foreground uppercase mb-4">
+              INTERVALS
+            </p>
+            <div className="space-y-3">
+              {session.intervals.map((iv) => (
+                <div key={iv.id} className="pump-card p-4">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="font-display text-lg tracking-wider truncate">{iv.name.toUpperCase()}</p>
+                    <p className="tabular-nums font-display shrink-0" style={{ color: 'var(--pump-purple)' }}>
+                      {formatTime(iv.totalDuration)}
+                    </p>
+                  </div>
+                  <p className="text-xs tabular-nums mt-1" style={{ color: 'var(--pump-text-dim)' }}>
+                    {iv.sequence.blocks
+                      .map((b) => `${b.steps.map((st) => `${st.duration}s`).join(' / ')} × ${b.rounds}`)
+                      .join(' + ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
 
         {/* Exercise Breakdown (Gym) */}
         {session.exercises && session.exercises.length > 0 && (

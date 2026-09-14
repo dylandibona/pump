@@ -33,7 +33,14 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   logic. Exports `computeE1RM` (Epley) and `isWorkingSet`. PRs commit once at
   completion via `finalizePRs`. Session finalization helpers:
   `finalizeSession`, `finishOrDiscardSession`, `finalizeAbandonedSessions`,
-  `dissolveBrokenSupersets`, `sessionDurationMin`. `exportData()` / `importMergeData()`
+  `dissolveBrokenSupersets`, `sessionDurationMin`. **Exercise status** is derived
+  exactly once, by `deriveExerciseStatus` inside `finalizeSession` (the only other
+  write is the user override on `SessionSummary`). It measures set completion
+  only: skipped (no logged sets or <25%), partial (25-74%), completed (>=75%, or
+  any work on a free-form exercise). Load never downgrades status, so training
+  lighter than programmed stays completed; instead `brief.ts` appends
+  `(avg X vs target Y)` to the exercise line when average working-set weight is
+  outside 90-110% of `plannedWeight`. `exportData()` / `importMergeData()`
   back the dashboard EXPORT / IMPORT buttons — import unions a backup into local
   via `mergeEnvelopes` (safe, full fidelity), the cross-device restore path since
   localStorage is per-container (Safari vs installed PWA).
@@ -41,11 +48,17 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   normalize pass only runs once per write cycle (invalidated by `saveWorkoutData`).
   Bodyweight PRs (`weight=0, e1rm=0`) are guarded with `typeof !== 'number'`
   (not `> 0`) to avoid an infinite re-compute-and-write loop on every load.
+  `sessionVolume(session)` is the one volume formula (working sets of a gym
+  session), shared by `getWorkoutStats` (dashboard Lbs Moved) and the volume
+  milestones so the two numbers can never disagree.
 - `src/lib/utils.ts` — pure helpers including `parseSessionDate` (avoids the
   UTC-rolling bug on YYYY-MM-DD strings) and **`sessionLabel(s, plan)`** — the
   one canonical display name for a session (prefers plan-session name via
   `planSessionId`, falls back to capitalized type). Used by Dashboard recent
-  rows, History list, and Session detail.
+  rows, History list, and Session detail. Also the plan-slot helpers:
+  `planSlotKind` (absent or null = strength), `isStrengthSlot`,
+  `isNonStrengthSession` (every slot cardio / intervals, the cardio-surface
+  routing test), `formatIntervalSpec` ("30s / 90s × 6"), `intervalSpecSeconds`.
 - `src/lib/exercises.ts` — exercise library + `normalizeExerciseName()`. One
   source of truth applied at every entry point so names like "Curl standing
   curl" → "Standing Curl" canonicalize on write.
@@ -58,6 +71,19 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   (`/set-complete.mp3` via `SAMPLE_SOUNDS`); `timerDone` is a synthesized tone
   (`playTone` / `TONES`). Sample types decode to an `AudioBuffer`; tone types
   synthesize — the synth also stands in as a silent-safe fallback.
+  **Background lifecycle:** iOS suspends or closes the AudioContext when the
+  app is backgrounded. A one-time `visibilitychange` listener (installed the
+  first time `getCtx()` creates a context) handles return to foreground: a
+  `closed` context is dropped (plus `bufferCache` / `pendingLoads`, since
+  buffers are bound to their context) so the next cue builds a fresh one; a
+  `suspended` or WebKit `interrupted` context gets `resume()` followed by a
+  silent one-frame buffer to reopen iOS output. Additive to the gesture-backed
+  `resume()` calls in `playSound`. Web-event only, no Capacitor dependency.
+  **Moment sounds (Pass 3):** `momentMilestone` (`/moment-milestone.mp3`) and
+  `momentRare` (`/moment-rare.mp3`) are sampled entries in `SAMPLE_SOUNDS`
+  (preloaded at Finish when moments are queued). `playSampleSound(path)` plays
+  any sampled file by path through the same Web Audio loader; `MomentScreen`
+  uses it, so plan-planted sound paths work too.
 
 ### Cloud / sync
 - `src/lib/supabase.ts` — browser client (`@supabase/supabase-js`).
@@ -70,6 +96,21 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   JSON blob's internal `"version"` field, which the trainer may forget to bump).
   The last-seen row version is stored separately in `pump-plan-row-version`
   localStorage key so it survives `validateAndNormalizePlan` without mutation.
+  **Widened plan contract (schema step; `kind` / `targetDurationMin` /
+  `intervalSpec` are read as of Pass 2, `moments` is read by the Pass 3 moment
+  engine in `milestones.ts`; `getPlanRowVersion()` exposes the row version to it):**
+  `PlanExercise` has an optional `kind` (`'strength' | 'cardio' | 'intervals'`;
+  absent or null means strength and is never written as a default) plus
+  `targetDurationMin` (cardio) and a flat `intervalSpec { workSec, restSec,
+  rounds }` (intervals). `TrainerPlan` has an optional `moments` registry
+  (`id`, opaque `trigger`, optional `backdrop` / `wordmark` / `copy` / `sound`;
+  unknown keys preserved). `plan-validation.ts` branches on kind: strength
+  rules are unchanged, cardio/intervals slots may omit `sets` / `targetReps` /
+  `targetWeight`. All fields are optional and nullable, and v17 normalizes
+  identically to before. A cardio / intervals slot normalizes to `sets: 0` and
+  `targetReps: ''` on purpose: readers route on `kind` (via `utils.planSlotKind`)
+  BEFORE reading `sets` / `targetReps`, and never treat a zero-set slot as
+  malformed.
 - `src/lib/session-sync.ts` — `pushUnsyncedSessions()` reconciliation sweep.
   Single-flight guard prevents concurrent double-fires. `client_session_id`
   (UUID minted on session start) is the idempotency key — duplicate writes
@@ -132,7 +173,17 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   accidental mid-workout exit). `SessionDetailView` embeds `FeelAndNotesEditor`
   so **feel + session notes stay editable on a finished session** (the only
   path to set them on one auto-finished via Back, which never sees the summary
-  editor); both write through `patchSession`.
+  editor); both write through `patchSession`. `SessionDetailView` also renders
+  logged intervals (`session.intervals`, any session type) as white cards with
+  one row per block (`30s / 90s × 6`) and the total time, so an intervals-only
+  plan session never reads as empty. Cardio entries render whenever the session
+  has any, for any session type, so a gym session's logged finisher shows too.
+  **Moment queue host:** `handleWorkoutComplete` receives the `moments` that
+  `completeSession` returned (via `GymWorkout` / `CardioWorkout` `onComplete`)
+  and shows them one at a time over the summary (`AnimatePresence
+  mode="wait"`, so two moment screens never overlap). A moment's fire-once key
+  is burned when it becomes the visible one; `handleCloseSummary` drops the
+  rest.
   **PR flow:** `completedSessionPRs` state holds `{ prs, baselines }` received
   from `GymWorkout.onComplete`; passed to `SessionSummary`. The page-level
   `useWorkout` hook only drives `startSession` — its `newPRs` is always `[]`
@@ -150,9 +201,21 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   your first set") — taps through to start a workout. Once history exists that
   slot is recommissioned as `LastSessionCard` — a glanceable "Just finished /
   Last session" recap of the most recent workout (label + 3 key stats) atop
-  the Recent list.
+  the Recent list. **Intervals + zero stats:** Recent rows follow the History
+  row pattern (exercise count only with exercises, miles only with cardio
+  entries, plus "N intervals · m:ss"). `LastSessionCard` shows Time / Intervals
+  / Interval time tiles for an intervals-only session, and adds an
+  "N intervals · m:ss" caption under the usual tiles when intervals sit
+  alongside lifting or cardio.
 - `GymWorkout.tsx` — most complex. Exercises, supersets, bodyweight, inline
-  cardio, plan pre-fill. Triggers `PRMomentScreen` when `newPRs` grows.
+  cardio, plan pre-fill. Opens `MomentScreen` with the PR descriptor when
+  `newPRs` grows.
+  **Plan pre-fill is strength-only:** only strength slots become exercise cards
+  (with `plannedSets` / `plannedWeight` / `plannedReps`). In a mixed plan
+  session the cardio / intervals slots appear in the inline CARDIO section,
+  which starts open, as a read-only PROGRAMMED list (cardio shows
+  `targetDurationMin`; intervals slots open `IntervalFlow` pre-filled from
+  `intervalSpec`). Nothing auto-logs or auto-starts a timer.
   Module-level `displayWeight(lbs, unit)` / `parseInputWeight(val, unit)` helpers
   handle lbs ↔ kg conversion — storage is always lbs, display only converts.
   `weightUnit` state (`'lbs' | 'kg'`) is persisted to settings; toggled via
@@ -160,19 +223,71 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   `{ prs, baselines }` so `page.tsx` can pass real PR data to `SessionSummary`
   (the page-level `useWorkout` hook instance never sees set logs).
 - `SessionPreview.tsx` — editable preview between plan-session tap and
-  GymWorkout.
+  the workout surface. Routes on slot kind: strength rows show
+  `sets · reps · weight` with the reps / weight editor; cardio and intervals
+  rows show their prescription (`Cardio · 30 min`, `Intervals · 30s / 90s × 6`)
+  with no editor, and the `~N MIN` estimate uses the prescribed time. "Let's Go"
+  opens `CardioWorkout` when every slot is non-strength, otherwise `GymWorkout`
+  (`page.handleStartFromPreview`), carrying `planSessionId` either way.
 - `SessionSummary.tsx` — post-workout. "Synced to trainer" reassurance band,
   named feel rating (Brutal / Tough / OK / Good / Easy → `feel_score` +
   BRIEF), primary Pacifico "Done" CTA (honest — data's already in Supabase),
-  secondary "Open with trainer" copies the brief.
-- `PRMomentScreen.tsx` — V3 full-screen PR reward: `pump-pr-burst.png`
-  backdrop + `new-PR.png` wordmark + Pacifico exercise name + Outfit-tabular
-  weight overlay.
+  secondary "Open with trainer" copies the brief. Logged intervals show as an
+  "N intervals" hero-caption part, an INTERVALS / INTERVAL TIME stat pair, and an
+  INTERVALS breakdown card (name, total time, round structure).
+- `MomentScreen.tsx` (was `PRMomentScreen.tsx`): the V3 full-screen moment.
+  Takes one `MomentDescriptor` (backdrop, optional wordmark + alt, Pacifico
+  copy, headline, sub, sound path, dismiss label) with the original motion,
+  6s auto-dismiss, tap-to-dismiss, and "Keep going". Entrance motion is gated
+  on `prefers-reduced-motion` (fades only). The PR reward is one caller
+  (`GymWorkout`: `pump-pr-burst.png` + `new-PR.png` + exercise name +
+  "W × R" + "up from"), verified identical to the old screen by comparing
+  rendered HTML; it passes no sound because `playPRFeedback` already fired.
+  Milestone and planted moments are the other caller (the `page.tsx` queue).
+- `src/lib/milestones.ts`: the moment engine. `MILESTONES` registry, trigger
+  table order = queue order: `volume-one-million`, `sessions-75`,
+  `streak-four-weeks`, `session-volume-35k`, `sessions-100`,
+  `streak-six-weeks`. Predicates read one history pass (`summarizeHistory`):
+  lifetime volume via `storage.sessionVolume` (the same formula as the
+  dashboard's Lbs Moved), completed sessions of any type, best single session,
+  and completed sessions per Monday-start local week (a streak is consecutive
+  weeks with 4+ sessions, ending at the finished session's week).
+  `evaluateFinishedSession` runs from `useWorkout.completeSession` right after
+  `finalizePRs`, for gym AND cardio sessions, only on a fresh finish (an edit
+  re-save of a completed session skips it). The Back auto-finish and
+  `finalizeAbandonedSessions` never evaluate. The first evaluation runs a
+  silent backfill against history minus the session just finished, marking
+  already-satisfied milestones fired without showing them (sentinel written
+  last, so an interrupted run repeats safely). Plan `moments` resolve
+  `always`, `plan:activated`, and `session:<planSessionId>`; unknown triggers
+  are ignored; planted moments queue after registry milestones with
+  `/moment-rare.jpg` + `/moment-milestone.mp3` defaults. Fire-once keys are
+  written only when a moment actually shows (`markMomentShown`, given the
+  queued moment's full key). Registry milestones use `pump-moment-<id>`;
+  planted moments use `pump-planted-moment-<rowVersion>-<id>`, so the two id
+  spaces never collide and a planted id can be reused in a later plan version.
 - `CardioWorkout.tsx` — multi-activity logger. Activity picker (run/bike/swim/
   row/elliptical/walk) stays; styling adopted Volume System tokens. Opens with
   `CardioSceneHeader` (cinematic cockpit, mockup §05) in place of the old inline
   countdown/stopwatch `Timer` card; owns the session-local renameable session
   name + computes the header's duration/distance totals.
+  **Entries are editable after logging:** `CardioEntryCard` has a pencil beside
+  the X that swaps the read-only stat row for inputs (duration as hours / min /
+  sec, distance, incline for walk + run, speed for walk, notes) prefilled from
+  the entry. Save sends only the changed keys through `updateCardioEntry`, so
+  live-HR fields (`avgHr`, `maxHr`, `zoneSeconds`) survive an edit. Duration
+  parsing and formatting (`toTotalSeconds`, `splitDuration`, `formatTime`,
+  `calculatePace`, `parsePositiveFloat`) live at module scope, shared by the add
+  form and the card. **Add form open state:** starts closed when the session
+  already has cardio entries (open when it has none, seeded from storage since
+  `useWorkout` loads after first render), and closes after a live HR session
+  saves, matching the post-add state of a manual add. **Plan sessions:** when
+  launched from an all-cardio / intervals plan session it receives
+  `planSession` and shows a PROGRAMMED card (cardio slots with
+  `targetDurationMin`, read-only; intervals slots open `IntervalFlow` pre-filled
+  from `intervalSpec`), lists logged intervals, and enables Finish once an
+  interval or cardio entry exists. The header name defaults to the plan session
+  name. Free-form cardio is unchanged.
 - `CardioSceneHeader.tsx` — the **cinematic cardio cockpit** (mockup §05): a
   full-bleed `pump-scene-cardio.png` neon-highway band with cyan
   "CARDIO · \<activity\>" caps, an inline-editable Pacifico session name (cardio
@@ -205,7 +320,10 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   header banner** (repurposes `pump-scene-beach.png`, formerly only on the
   dashboard first-run state) with the filter-aware topline totals overlaid
   (Workouts · This Month · Lbs Moved, or Miles under the cardio filter) — this
-  replaced the old 2-up surface-warm stat cards.
+  replaced the old 2-up surface-warm stat cards. Each row's right-side stats add
+  "N intervals · m:ss" when intervals were logged, and cardio miles show only
+  when the session has cardio entries; the exercise count shows only when the
+  session has exercises.
 - `WorkoutTimerBar.tsx` — the **atmospheric cockpit header** (mockup §02):
   a cropped `pump-scene-gym.png` band carrying the session meta (cyan caps,
   e.g. "Push Day · 2 of 6 done"), the up-next exercise in Pacifico, the live
@@ -218,6 +336,9 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
 - `Timer.tsx` — countdown + stopwatch. `RestTimerInline` exported for use
   inside GymWorkout.
 - `IntervalFlow.tsx` — interval timer builder + runner.
+  Optional `initialSpec` / `initialName` props pre-fill the builder with one
+  Work / Rest block from a plan `intervalSpec`; absent falls back to the Custom
+  default.
 - `RetrowaveScene.tsx` — **retired/orphaned.** Was the old brand hero before
   `pump-header.png`. Kept on disk for now. Asset references (palms +
   reference HTML) live in `_archive/`.
@@ -248,6 +369,16 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   `bp_readings`)
 - `pump-bp-last-shared` — ISO cursor for the BP doctor-export "new since last
   shared" default (advanced on each copy; local-only, never synced)
+- `pump-moment-<id>`: fire-once key for a registry milestone (ISO timestamp,
+  written when the moment is shown, or silently by the first-run backfill)
+- `pump-planted-moment-<rowVersion>-<id>`: fire-once key for a plan-planted
+  moment. Separate prefix so a planted id can never collide with a registry id;
+  the plan row version makes the same id in a new plan version a new moment,
+  while it still fires once within a version
+- `pump-moments-initialized`: one-time silent backfill sentinel
+- `pump-moments-plan-version`: plan version seen at the last Finish
+  evaluation (`planId|version|rowVersion`); a change fires planted
+  `plan:activated` moments
 - `pump-sync-token` / `pump-sync-last` — Upstash bearer token + last-sync
   timestamp (DEAD — Upstash retired; keys read only by the inert sync shim)
 - Supabase auth session — stored by `supabase-js` under its own `sb-*` key
@@ -287,13 +418,20 @@ TRAINER (Claude Health Project / coach via MCP)
     (PlanLoader paste still works as a manual fallback)
   → maintains the curated `prs` table; PUMP's dashboard Records reads from it
 
-User taps session → SessionPreview (plan sessions) → GymWorkout pre-fills
+User taps session → SessionPreview (plan sessions) → route on slot kind:
+  all slots cardio / intervals → CardioWorkout (PROGRAMMED card, intervals
+    pre-filled into IntervalFlow, planSessionId carried)
+  any strength slot (every plan with no kind) → GymWorkout pre-fills strength
+    slots; mixed sessions list cardio / intervals slots in the CARDIO section
   → logs actual sets (weight overrideable)
-  → the instant a set sets a new best (newPRs grows): PRMomentScreen
-    full-screen reward fires in-session (sound + burst + "up from")
+  → the instant a set sets a new best (newPRs grows): MomentScreen
+    PR reward fires in-session (sound + burst + "up from")
   → completes session
 
 On completion:
+  → completeSession (Finish only, gym or cardio) runs finalizePRs, then
+    milestones.evaluateFinishedSession; any unlocked moments play one at a
+    time over the summary
   → SessionSummary generates BRIEF + captures named feel (Brutal/…/Easy)
   → session-sync sweep writes a row to Supabase `sessions`
      (raw_brief, feel_score, native GymExercise[], client_session_id UUID,
@@ -408,6 +546,13 @@ On completion:
 - **Overlay Contract enforced at the `Sheet` primitive** — every bottom sheet
   inherits a viewport-clamped height (`90dvh`), pinned header/footer, single
   inner scroll region, and a ≥44px reachable close.
+- **Milestone moments (Pass 3).** PR moments stay live mid-session.
+  Milestones and plan-planted moments are evaluated once at Finish and play one
+  at a time over the post-workout summary (a PR is always shown first because it
+  already fired mid-session; then registry order; then planted). Leaving the
+  summary drops the rest. Sessions finished via Back are never evaluated; a
+  milestone they cross fires at the next Finish. A silent backfill on first run
+  marks already-earned milestones without showing them.
 
 ## How to deploy
 Push to `main` on GitHub. Vercel auto-deploys. No manual steps for code.
@@ -447,10 +592,26 @@ native plugins; no rewrite.
   `NSBluetoothAlwaysUsageDescription` in `ios/App/App/Info.plist`. The manual
   cardio logger remains the fallback. HR shows on the entry card + in the BRIEF
   (so it reaches the coach), and rides along in the session `payload`.
+  **HR accumulation is time-driven (Pass 2):** `useHeartRate` exposes `bpmRef`,
+  written on every BLE notification. `LiveCardio` runs one 1-second tick while
+  recording that credits the held bpm: a time-weighted `avgHr` (sum / ticks),
+  `maxHr`, one second to its zone, and every 10th tick a `{ t, bpm }` sample
+  into `CardioEntry.hrSamples` (the HR curve; live sessions only, not rendered
+  yet). The old bpm-keyed effect weighted the mean by how often the value
+  changed. The live readout still renders from `bpm` state. **Stop banks the
+  entry immediately:** `onLog` writes it synchronously (activity, duration, HR
+  fields) and returns the entry id. An optional refinement card then offers
+  incline (walk + run) and distance; its button reads DONE when empty and ADD
+  TO ENTRY otherwise, and sends only filled-in keys through `onRefine` →
+  `updateCardioEntry`. Leaving, backgrounding, or an app kill only skips the
+  refinement; the session is already saved. **A strap drop never strands a
+  session:** while recording the panel stays up with Stop visible, shows
+  "HR disconnected · reconnect", and the tick keeps counting time with no HR
+  credit. The whole entry reaches Supabase inside `payload` with no sync change.
 - **HR zones / time-in-zone** — `src/lib/hr-zones.ts` holds Dylan's
   trainer-defined zones (BPM bounds; single-user, edit there). `LiveCardio`
-  shows the live zone chip and accumulates seconds-per-zone (credited to the
-  bpm held over each interval) → `CardioEntry.zoneSeconds` (length-5 array).
+  shows the live zone chip and accumulates seconds-per-zone (one second per
+  tick to the held bpm's zone) → `CardioEntry.zoneSeconds` (length-5 array).
   Rendered as a colored zone bar on the entry card; summarized in the BRIEF
   ("Time in zone: Z2 24:10 · …"). Manual entries have no zone breakdown.
 

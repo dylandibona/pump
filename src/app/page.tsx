@@ -16,6 +16,7 @@ import { GymWorkout } from '@/components/workout/GymWorkout';
 import { CardioWorkout } from '@/components/workout/CardioWorkout';
 import { SessionPreview } from '@/components/workout/SessionPreview';
 import { SessionSummary } from '@/components/workout/SessionSummary';
+import { MomentScreen } from '@/components/workout/MomentScreen';
 import { WorkoutHistory } from '@/components/workout/WorkoutHistory';
 import { BottomTabBar, TabKey } from '@/components/workout/BottomTabBar';
 import { Timer } from '@/components/workout/Timer';
@@ -29,7 +30,9 @@ import { generateBrief } from '@/lib/brief';
 import { fetchActivePlan } from '@/lib/plan-sync';
 import { pushUnsyncedSessions, pullRemoteSessions } from '@/lib/session-sync';
 import { pushUnsyncedBP } from '@/lib/bp-sync';
-import { parseSessionDate, sessionLabel } from '@/lib/utils';
+import { markMomentShown, type QueuedMoment } from '@/lib/milestones';
+import { preloadSound } from '@/lib/sounds';
+import { parseSessionDate, sessionLabel, isNonStrengthSession } from '@/lib/utils';
 import { PlanLoader } from '@/components/workout/PlanLoader';
 
 type View = 'dashboard' | 'start' | 'preview' | 'gym' | 'cardio' | 'summary' | 'history' | 'plan' | 'session-detail';
@@ -72,6 +75,9 @@ export default function Home() {
   const [sessionBriefText, setSessionBriefText] = useState('');
   const [isEditingExisting, setIsEditingExisting] = useState(false);
   const [pendingPreview, setPendingPreview] = useState<{ planSession: PlanSession; date: string } | null>(null);
+  // Milestone / planted moments unlocked by the session just finished with
+  // Finish. Shown one at a time over the summary; cleared when it closes.
+  const [momentQueue, setMomentQueue] = useState<QueuedMoment[]>([]);
   // Bumped after a cold-start cleanup so the dashboard remounts and reflects
   // any orphaned in-progress sessions that were just finalized.
   const [bootRefresh, setBootRefresh] = useState(0);
@@ -170,7 +176,11 @@ export default function Home() {
 
   const handleStartFromPreview = useCallback((adjusted: PlanSession) => {
     if (!pendingPreview) return;
-    handleStartWorkout('gym', pendingPreview.date, adjusted);
+    // Route on slot kind: a session whose slots are all cardio / intervals
+    // opens the cardio surface; anything with a strength slot (including every
+    // plan that sets no kind) opens GymWorkout exactly as before. Both carry
+    // planSessionId via handleStartWorkout.
+    handleStartWorkout(isNonStrengthSession(adjusted) ? 'cardio' : 'gym', pendingPreview.date, adjusted);
     setPendingPreview(null);
   }, [pendingPreview, handleStartWorkout]);
 
@@ -179,8 +189,10 @@ export default function Home() {
     setView('start');
   }, []);
 
-  const handleWorkoutComplete = useCallback((result?: { prs: string[]; baselines: string[] }) => {
-    if (result) setCompletedSessionPRs(result);
+  const handleWorkoutComplete = useCallback((result?: { prs?: string[]; baselines?: string[]; moments?: QueuedMoment[] }) => {
+    if (result?.prs || result?.baselines) {
+      setCompletedSessionPRs({ prs: result.prs ?? [], baselines: result.baselines ?? [] });
+    }
     if (isEditingExisting && viewingSession) {
       if (!activeSessionId) return;
       // Reload the updated session from storage, return to session detail
@@ -190,11 +202,33 @@ export default function Home() {
       setIsEditingExisting(false);
       setView('session-detail');
     } else {
+      const moments = result?.moments ?? [];
+      // Still inside the Finish tap, so warming the moment sounds here is
+      // gesture-backed on iOS.
+      if (moments.length > 0) {
+        preloadSound('momentMilestone');
+        preloadSound('momentRare');
+      }
+      setMomentQueue(moments);
       setView('summary');
     }
   }, [isEditingExisting, viewingSession, activeSessionId]);
 
+  // Advance the moment queue: dismissing one reveals the next.
+  const advanceMoment = useCallback(() => {
+    setMomentQueue((q) => q.slice(1));
+  }, []);
+
+  // Burn a moment's fire-once key only when it is actually on screen, so a
+  // queue dropped by leaving the summary re-offers what is still satisfied.
+  const currentMomentKey = view === 'summary' ? momentQueue[0]?.key : undefined;
+  useEffect(() => {
+    if (currentMomentKey) markMomentShown(currentMomentKey);
+  }, [currentMomentKey]);
+
   const handleCloseSummary = useCallback(() => {
+    // Leaving the summary drops any moments not yet shown.
+    setMomentQueue([]);
     setActiveSessionId(null);
     setCompletedSessionPRs({ prs: [], baselines: [] });
     setView('dashboard');
@@ -290,6 +324,19 @@ export default function Home() {
           sticky cockpit header (WorkoutTimerBar / CardioSceneHeader), so a
           floating pill would sit on top of it AND invite an accidental
           mid-workout exit. The in-flow nav-bar Back still handles leaving. */}
+      {/* Queued moments (milestones.ts) over the post-workout summary only.
+          mode="wait" lets one finish exiting before the next enters, so two
+          moment screens are never on screen together. */}
+      <AnimatePresence mode="wait">
+        {view === 'summary' && momentQueue[0] && (
+          <MomentScreen
+            key={momentQueue[0].key}
+            moment={momentQueue[0].moment}
+            onDismiss={advanceMoment}
+          />
+        )}
+      </AnimatePresence>
+
       {view !== 'dashboard' && view !== 'summary' && view !== 'gym' && view !== 'cardio' && (
         <div
           className="fixed inset-x-0 z-50 pointer-events-none"
@@ -467,6 +514,7 @@ export default function Home() {
             >
               <CardioWorkout
                 sessionId={activeSessionId}
+                planSession={activePlanSession}
                 onComplete={handleWorkoutComplete}
               />
             </motion.div>
@@ -695,8 +743,9 @@ function SessionDetailView({
         </motion.div>
       )}
 
-      {/* Cardio Activities */}
-      {session.type === 'cardio' && session.cardio && (
+      {/* Cardio Activities, for any session type. A gym session can carry a
+          finisher logged in its CARDIO section, so type alone doesn't gate it. */}
+      {session.cardio && session.cardio.length > 0 && (
         <motion.div
           className="space-y-3"
           initial={{ opacity: 0 }}
@@ -737,6 +786,54 @@ function SessionDetailView({
                   {entry.notes}
                 </p>
               )}
+            </motion.div>
+          ))}
+        </motion.div>
+      )}
+
+      {/* Logged intervals, for any session type. Plan intervals sessions open
+          the cardio surface and may have no cardio entries at all, so without
+          this they would read as empty. Same card + row pattern as exercises. */}
+      {session.intervals && session.intervals.length > 0 && (
+        <motion.div
+          className="space-y-3"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.25 }}
+        >
+          {session.intervals.map((iv, index) => (
+            <motion.div
+              key={iv.id}
+              className="rounded-2xl p-4"
+              style={{ background: '#FFFFFF', boxShadow: '0 1px 3px rgba(10,0,32,0.05)' }}
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.25 + index * 0.05 }}
+            >
+              <div className="flex items-baseline justify-between gap-3 mb-3">
+                <h3 className="font-display text-lg tracking-[0.05em]" style={{ color: 'var(--pump-text)' }}>
+                  {iv.name}
+                </h3>
+                <span className="tabular-nums font-display" style={{ color: 'var(--pump-purple)' }}>
+                  {formatTime(iv.totalDuration)}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                {iv.sequence.blocks.map((block, bi) => (
+                  <div
+                    key={block.id}
+                    className="flex justify-between items-center py-2 px-3 rounded-lg"
+                    style={{ background: 'var(--pump-bg-input)' }}
+                  >
+                    <span className="text-[10px] tracking-[0.18em] uppercase font-bold" style={{ color: 'var(--pump-text-dim)' }}>
+                      {iv.sequence.blocks.length > 1 ? `Block ${bi + 1}` : 'Intervals'}
+                    </span>
+                    <span className="tabular-nums font-display" style={{ color: 'var(--pump-text)' }}>
+                      {block.steps.map((st) => `${st.duration}s`).join(' / ')} × {block.rounds}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </motion.div>
           ))}
         </motion.div>

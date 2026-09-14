@@ -22,7 +22,7 @@ import { Play, Pause, SkipForward, X, Plus, Trash2, Check } from 'lucide-react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { IntervalBlock, IntervalSequence, IntervalStep, CompletedInterval } from '@/lib/types';
+import { IntervalBlock, IntervalSequence, IntervalStep, CompletedInterval, PlanIntervalSpec } from '@/lib/types';
 import { generateId } from '@/lib/storage';
 import { playSetCompleteFeedback, playPRFeedback, vibrate } from '@/lib/sounds';
 
@@ -123,21 +123,34 @@ interface IntervalFlowProps {
   open: boolean;
   onClose: () => void;
   onComplete: (interval: CompletedInterval) => void;
+  // Optional plan prescription (a plan 'intervals' slot). When present the
+  // builder opens pre-filled with one Work / Rest block; absent falls back to
+  // the Custom default. Still fully editable before Start.
+  initialSpec?: PlanIntervalSpec | null;
+  initialName?: string;
 }
 
 type Mode = 'build' | 'run';
 
-export function IntervalFlow({ open, onClose, onComplete }: IntervalFlowProps) {
+function sequenceFromSpec(spec: PlanIntervalSpec, name?: string): IntervalSequence {
+  return {
+    name: name?.trim() || 'Intervals',
+    blocks: [newBlock([newStep('Work', spec.workSec), newStep('Rest', spec.restSec)], spec.rounds)],
+  };
+}
+
+export function IntervalFlow({ open, onClose, onComplete, initialSpec, initialName }: IntervalFlowProps) {
   const [mode, setMode] = useState<Mode>('build');
   const [sequence, setSequence] = useState<IntervalSequence>(() => PRESETS[3].build()); // Custom default
 
-  // Reset to builder each time the sheet opens fresh.
+  // Reset to builder each time the sheet opens fresh, pre-filled when a plan
+  // prescription was handed in.
   useEffect(() => {
     if (open) {
       setMode('build');
-      setSequence(PRESETS[3].build());
+      setSequence(initialSpec ? sequenceFromSpec(initialSpec, initialName) : PRESETS[3].build());
     }
-  }, [open]);
+  }, [open, initialSpec, initialName]);
 
   const handleStart = () => {
     if (flatten(sequence).length === 0) return;

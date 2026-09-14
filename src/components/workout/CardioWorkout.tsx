@@ -2,12 +2,16 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Activity, Bike, Waves, Ship, Dumbbell, Footprints, Plus, X } from 'lucide-react';
+import { Activity, Bike, Waves, Ship, Dumbbell, Footprints, Plus, X, Pencil, Zap, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useWorkout } from '@/hooks/useWorkout';
-import { CardioActivity, CardioEntry } from '@/lib/types';
+import { getSession } from '@/lib/storage';
+import { CardioActivity, CardioEntry, PlanSession, PlanIntervalSpec } from '@/lib/types';
+import { planSlotKind, isStrengthSlot, formatIntervalSpec } from '@/lib/utils';
+import { IntervalFlow } from './IntervalFlow';
+import type { QueuedMoment } from '@/lib/milestones';
 import { CardioSceneHeader } from './CardioSceneHeader';
 import { LiveCardio } from './LiveCardio';
 import { HR_ZONES, formatZoneSeconds } from '@/lib/hr-zones';
@@ -15,7 +19,10 @@ import { LucideIcon } from 'lucide-react';
 
 interface CardioWorkoutProps {
   sessionId?: string;
-  onComplete?: () => void;
+  // Present when launched from a plan session whose slots are all cardio or
+  // intervals. Drives the PROGRAMMED card and interval pre-fill only.
+  planSession?: PlanSession | null;
+  onComplete?: (result?: { moments?: QueuedMoment[] }) => void;
 }
 
 const ACTIVITY_OPTIONS: { value: CardioActivity; label: string; icon: LucideIcon }[] = [
@@ -27,22 +34,66 @@ const ACTIVITY_OPTIONS: { value: CardioActivity; label: string; icon: LucideIcon
   { value: 'walk', label: 'WALK', icon: Footprints },
 ];
 
-export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
+// Duration + field helpers shared by the add form and the entry card's edit
+// mode, so both read and write the same hours / min / sec shape.
+function toTotalSeconds(hours: string, minutes: string, seconds: string): number {
+  return (parseInt(hours) || 0) * 3600 + (parseInt(minutes) || 0) * 60 + (parseInt(seconds) || 0);
+}
+
+function splitDuration(totalSeconds: number): { hrs: number; mins: number; secs: number } {
+  return {
+    hrs: Math.floor(totalSeconds / 3600),
+    mins: Math.floor((totalSeconds % 3600) / 60),
+    secs: totalSeconds % 60,
+  };
+}
+
+function formatTime(totalSeconds: number): string {
+  const { hrs, mins, secs } = splitDuration(totalSeconds);
+  if (hrs > 0) {
+    return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  }
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function calculatePace(distance: number, durationSeconds: number): string {
+  if (distance <= 0) return '--:--';
+  const paceSeconds = durationSeconds / distance;
+  const paceMins = Math.floor(paceSeconds / 60);
+  const paceSecs = Math.round(paceSeconds % 60);
+  return `${paceMins}:${paceSecs.toString().padStart(2, '0')}/mi`;
+}
+
+// Optional numeric field: a positive number, or undefined when blank or zero.
+function parsePositiveFloat(value: string): number | undefined {
+  return parseFloat(value) > 0 ? parseFloat(value) : undefined;
+}
+
+export function CardioWorkout({ sessionId, planSession, onComplete }: CardioWorkoutProps) {
   const {
     session,
     addCardioEntry,
     updateCardioEntry,
     removeCardioEntry,
+    logInterval,
     completeSession,
     getSessionStats,
   } = useWorkout({ sessionId });
 
-  const [showAddForm, setShowAddForm] = useState(true);
+  // Open on an empty session (logging is the only thing to do); start collapsed
+  // when entries already exist, matching the post-add state. Read from storage
+  // because useWorkout loads the session in an effect, after first render.
+  const [showAddForm, setShowAddForm] = useState(
+    () => !(sessionId && getSession(sessionId)?.cardio?.length),
+  );
   const [selectedActivity, setSelectedActivity] = useState<CardioActivity>('run');
   // Cardio has no persisted session-name field; the cinematic header derives a
   // friendly default and lets it be renamed in-session (kept local — it's an
   // atmospheric label, not data the trainer needs).
-  const [sessionName, setSessionName] = useState('Today’s cardio');
+  // Plan interval launcher: which programmed slot (if any) pre-fills the builder.
+  const [showIntervalFlow, setShowIntervalFlow] = useState(false);
+  const [intervalPrefill, setIntervalPrefill] = useState<{ name: string; spec?: PlanIntervalSpec | null } | null>(null);
+  const [sessionName, setSessionName] = useState(planSession?.name ??'Today’s cardio');
   const [distance, setDistance] = useState('');
   const [hours, setHours] = useState('');
   const [minutes, setMinutes] = useState('');
@@ -54,15 +105,12 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
   const [notes, setNotes] = useState('');
 
   const handleAddEntry = () => {
-    const totalSecs =
-      (parseInt(hours) || 0) * 3600 +
-      (parseInt(minutes) || 0) * 60 +
-      (parseInt(seconds) || 0);
+    const totalSecs = toTotalSeconds(hours, minutes, seconds);
 
     if (totalSecs > 0) {
-      const distOrUndef = parseFloat(distance) > 0 ? parseFloat(distance) : undefined;
-      const inclOrUndef = parseFloat(incline) > 0 ? parseFloat(incline) : undefined;
-      const speedOrUndef = parseFloat(speed) > 0 ? parseFloat(speed) : undefined;
+      const distOrUndef = parsePositiveFloat(distance);
+      const inclOrUndef = parsePositiveFloat(incline);
+      const speedOrUndef = parsePositiveFloat(speed);
       const entry = addCardioEntry(selectedActivity, distOrUndef, totalSecs, notes || undefined, inclOrUndef, speedOrUndef);
       // Manual HR (for strap-less sessions; the live session fills these
       // automatically). Stored after creation so addCardioEntry stays unchanged.
@@ -83,13 +131,18 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
   };
 
   const handleComplete = () => {
-    completeSession();
-    onComplete?.();
+    // Cardio finishes evaluate milestones too (session count, streaks).
+    const moments = completeSession();
+    onComplete?.({ moments });
   };
 
   if (!session) return null;
 
   const stats = getSessionStats();
+
+  // Prescribed cardio / intervals slots from the plan session (empty for
+  // free-form cardio). Routed on kind; sets / targetReps are never read here.
+  const programmedSlots = planSession?.exercises.filter((ex) => !isStrengthSlot(ex)) ?? [];
 
   // Totals for the cinematic header — the cardio banked so far.
   const totalDurationSec = session.cardio?.reduce((sum, e) => sum + (e.duration ?? 0), 0) ?? 0;
@@ -99,24 +152,6 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
   const headerActivity = session.cardio?.length
     ? session.cardio[session.cardio.length - 1].activity
     : selectedActivity;
-
-  const formatTime = (totalSeconds: number): string => {
-    const hrs = Math.floor(totalSeconds / 3600);
-    const mins = Math.floor((totalSeconds % 3600) / 60);
-    const secs = totalSeconds % 60;
-    if (hrs > 0) {
-      return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-    }
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
-
-  const calculatePace = (distance: number, durationSeconds: number): string => {
-    if (distance <= 0) return '--:--';
-    const paceSeconds = durationSeconds / distance;
-    const paceMins = Math.floor(paceSeconds / 60);
-    const paceSecs = Math.round(paceSeconds % 60);
-    return `${paceMins}:${paceSecs.toString().padStart(2, '0')}/mi`;
-  };
 
   return (
     <div className="space-y-4 pb-24">
@@ -135,11 +170,84 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
           Connect → Start → live BPM + stopwatch → Stop saves an entry with
           avg/max HR. The manual logger below remains the fallback. */}
       <LiveCardio
-        onLog={({ activity, durationSec, avgHr, maxHr, zoneSeconds }) => {
+        onLog={({ activity, durationSec, avgHr, maxHr, zoneSeconds, hrSamples }) => {
+          // Written on Stop, synchronously (mutate persists to storage), so the
+          // session is banked before LiveCardio shows its refinement step.
           const entry = addCardioEntry(activity, undefined, durationSec);
-          if (avgHr != null || maxHr != null || zoneSeconds) updateCardioEntry(entry.id, { avgHr, maxHr, zoneSeconds });
+          if (avgHr != null || maxHr != null || zoneSeconds || hrSamples) {
+            updateCardioEntry(entry.id, { avgHr, maxHr, zoneSeconds, hrSamples });
+          }
+          // Collapse the add form like a manual add does, so its empty "0"
+          // placeholders don't sit under the entry that was just saved.
+          setShowAddForm(false);
+          return entry.id;
         }}
+        // Optional incline / distance added after Stop. LiveCardio sends only
+        // the keys that were filled in, so HR fields stay untouched.
+        onRefine={(entryId, details) => updateCardioEntry(entryId, details)}
       />
+
+      {/* What the plan prescribed. Read-only for cardio (no auto-started
+          timer); intervals slots open the builder pre-filled from intervalSpec. */}
+      {programmedSlots.length > 0 && (
+        <div className="glass rounded-2xl p-4 space-y-2">
+          <p className="text-xs tracking-[0.2em] text-muted-foreground uppercase">
+            PROGRAMMED
+          </p>
+          {programmedSlots.map((slot, i) =>
+            planSlotKind(slot) === 'intervals' ? (
+              <button
+                key={`${slot.name}-${i}`}
+                type="button"
+                onClick={() => {
+                  setIntervalPrefill({ name: slot.name, spec: slot.intervalSpec });
+                  setShowIntervalFlow(true);
+                }}
+                className="w-full flex items-center justify-between gap-3 p-3 rounded-xl text-left bg-secondary/30 border border-[color:var(--pump-purple)]/30"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Zap className="w-4 h-4 shrink-0 text-[color:var(--pump-purple)]" />
+                  <span className="font-display text-sm tracking-wider truncate">{slot.name.toUpperCase()}</span>
+                </span>
+                <span className="text-xs tabular-nums text-muted-foreground shrink-0">
+                  {slot.intervalSpec ? formatIntervalSpec(slot.intervalSpec) : 'Build'} · START
+                </span>
+              </button>
+            ) : (
+              <div
+                key={`${slot.name}-${i}`}
+                className="flex items-center justify-between gap-3 p-3 rounded-xl bg-secondary/30 border border-accent/20"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Activity className="w-4 h-4 shrink-0 text-accent" />
+                  <span className="font-display text-sm tracking-wider truncate">{slot.name.toUpperCase()}</span>
+                </span>
+                <span className="text-xs tabular-nums text-muted-foreground shrink-0">
+                  {slot.targetDurationMin != null ? `${slot.targetDurationMin} min programmed` : 'Programmed'}
+                </span>
+              </div>
+            ),
+          )}
+        </div>
+      )}
+
+      {/* Intervals logged this session (plan intervals slots only reach here). */}
+      {session.intervals?.map((iv) => (
+        <div key={iv.id} className="pump-card pump-card--superset p-3 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-lg bg-[color:var(--pump-purple)]/14 flex items-center justify-center text-[color:var(--pump-purple)]">
+            <Zap className="w-4 h-4" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="font-display text-sm tracking-wider truncate">{iv.name.toUpperCase()}</p>
+            <p className="text-[10px] tabular-nums tracking-wider text-[color:var(--pump-text-dim)]">
+              {iv.sequence.blocks.map((b) => `[${b.steps.map((s) => s.duration + 's').join(' / ')}] × ${b.rounds}`).join(' + ')}
+              {' · '}
+              {Math.floor(iv.totalDuration / 60)}:{String(iv.totalDuration % 60).padStart(2, '0')}
+            </p>
+          </div>
+          <Check className="w-4 h-4 text-[color:var(--pump-purple)] shrink-0" />
+        </div>
+      ))}
 
       {/* Existing Entries */}
       {session.cardio?.map((entry, index) => (
@@ -153,8 +261,6 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
             entry={entry}
             onUpdate={(updates) => updateCardioEntry(entry.id, updates)}
             onRemove={() => removeCardioEntry(entry.id)}
-            formatTime={formatTime}
-            calculatePace={calculatePace}
           />
         </motion.div>
       ))}
@@ -385,11 +491,7 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
                         </>
                       )}
                       <span className="font-display text-4xl tabular-nums text-[color:var(--pump-cyan-deep)]">
-                        {formatTime(
-                          (parseInt(hours) || 0) * 3600 +
-                          (parseInt(minutes) || 0) * 60 +
-                          (parseInt(seconds) || 0)
-                        )}
+                        {formatTime(toTotalSeconds(hours, minutes, seconds))}
                       </span>
                       {incline && (
                         <span className="tabular-nums text-lg text-accent">· {incline}% incline</span>
@@ -397,12 +499,7 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
                     </div>
                     {distance && (
                       <p className="text-lg tabular-nums text-accent mt-1">
-                        {calculatePace(
-                          parseFloat(distance),
-                          (parseInt(hours) || 0) * 3600 +
-                          (parseInt(minutes) || 0) * 60 +
-                          (parseInt(seconds) || 0)
-                        )}
+                        {calculatePace(parseFloat(distance), toTotalSeconds(hours, minutes, seconds))}
                       </p>
                     )}
                   </motion.div>
@@ -482,7 +579,7 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
         <motion.button
           type="button"
           onClick={handleComplete}
-          disabled={!session.cardio?.length}
+          disabled={!session.cardio?.length && !session.intervals?.length}
           whileTap={{ scale: 0.98 }}
           className="w-full rounded-2xl py-4 text-white text-2xl touch-target disabled:opacity-50 transition-opacity"
           style={{
@@ -494,6 +591,18 @@ export function CardioWorkout({ sessionId, onComplete }: CardioWorkoutProps) {
           Finish Workout
         </motion.button>
       </motion.div>
+
+      {/* Interval builder + runner for programmed intervals slots. */}
+      <IntervalFlow
+        open={showIntervalFlow}
+        onClose={() => setShowIntervalFlow(false)}
+        initialSpec={intervalPrefill?.spec}
+        initialName={intervalPrefill?.name}
+        onComplete={(completed) => {
+          logInterval(completed);
+          setShowIntervalFlow(false);
+        }}
+      />
     </div>
   );
 }
@@ -503,18 +612,65 @@ interface CardioEntryCardProps {
   entry: CardioEntry;
   onUpdate: (updates: Partial<CardioEntry>) => void;
   onRemove: () => void;
-  formatTime: (seconds: number) => string;
-  calculatePace: (distance: number, duration: number) => string;
 }
 
 function CardioEntryCard({
   entry,
+  onUpdate,
   onRemove,
-  formatTime,
-  calculatePace,
 }: CardioEntryCardProps) {
   const activityInfo = ACTIVITY_OPTIONS.find((a) => a.value === entry.activity);
   const IconComponent = activityInfo?.icon || Activity;
+
+  // Inline edit state, seeded from the entry's current values each time edit
+  // opens, so Cancel just closes it.
+  const [isEditing, setIsEditing] = useState(false);
+  const [hours, setHours] = useState('');
+  const [minutes, setMinutes] = useState('');
+  const [seconds, setSeconds] = useState('');
+  const [distance, setDistance] = useState('');
+  const [incline, setIncline] = useState('');
+  const [speed, setSpeed] = useState('');
+  const [notes, setNotes] = useState('');
+
+  // Same activity rules as the add form: incline for walk and run, speed for walk.
+  const showIncline = entry.activity === 'walk' || entry.activity === 'run';
+  const showSpeed = entry.activity === 'walk';
+  const editedTotalSecs = toTotalSeconds(hours, minutes, seconds);
+
+  const beginEdit = () => {
+    const { hrs, mins, secs } = splitDuration(entry.duration ?? 0);
+    setHours(hrs ? String(hrs) : '');
+    setMinutes(mins ? String(mins) : '');
+    setSeconds(secs ? String(secs) : '');
+    setDistance(entry.distance != null ? String(entry.distance) : '');
+    setIncline(entry.incline != null ? String(entry.incline) : '');
+    setSpeed(entry.speed != null ? String(entry.speed) : '');
+    setNotes(entry.notes ?? '');
+    setIsEditing(true);
+  };
+
+  const handleSave = () => {
+    if (editedTotalSecs <= 0) return;
+    // Send only the keys that changed. avgHr, maxHr, and zoneSeconds come from
+    // the live HR path and must survive an edit untouched.
+    const updates: Partial<CardioEntry> = {};
+    if (editedTotalSecs !== entry.duration) updates.duration = editedTotalSecs;
+    const nextDistance = parsePositiveFloat(distance);
+    if (nextDistance !== entry.distance) updates.distance = nextDistance;
+    if (showIncline) {
+      const nextIncline = parsePositiveFloat(incline);
+      if (nextIncline !== entry.incline) updates.incline = nextIncline;
+    }
+    if (showSpeed) {
+      const nextSpeed = parsePositiveFloat(speed);
+      if (nextSpeed !== entry.speed) updates.speed = nextSpeed;
+    }
+    const nextNotes = notes || undefined;
+    if (nextNotes !== entry.notes) updates.notes = nextNotes;
+    if (Object.keys(updates).length > 0) onUpdate(updates);
+    setIsEditing(false);
+  };
 
   return (
     <motion.div
@@ -534,6 +690,7 @@ function CardioEntryCard({
             <p className="font-display text-2xl tracking-wider text-foreground">
               {entry.activity.toUpperCase()}
             </p>
+            {!isEditing && (
             <div className="flex items-center gap-2 text-sm flex-wrap">
               {entry.duration != null && (
                 <span className="tabular-nums text-foreground">
@@ -577,17 +734,154 @@ function CardioEntryCard({
                 </>
               )}
             </div>
+            )}
           </div>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onRemove}
-          className="text-destructive hover:bg-destructive/10"
-        >
-          <X className="w-4 h-4" />
-        </Button>
+        <div className="flex items-center">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={isEditing ? () => setIsEditing(false) : beginEdit}
+            aria-label={isEditing ? 'Cancel editing entry' : 'Edit entry'}
+            className="text-muted-foreground hover:bg-accent/10"
+          >
+            <Pencil className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onRemove}
+            className="text-destructive hover:bg-destructive/10"
+          >
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
       </div>
+
+      {/* Inline edit: replaces the read-only stat row with inputs in the add
+          form's shape. Save commits only changed keys through onUpdate. */}
+      {isEditing && (
+        <div className="mt-4 space-y-4">
+          <div>
+            <label className="text-xs tracking-[0.2em] text-muted-foreground uppercase block mb-2">
+              TOTAL TIME
+            </label>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="text-center">
+                <Input
+                  type="number"
+                  value={hours}
+                  onChange={(e) => setHours(e.target.value)}
+                  placeholder="0"
+                  className="touch-target text-2xl tabular-nums text-center bg-background/50"
+                />
+                <span className="text-xs text-muted-foreground uppercase tracking-wider mt-1 block">
+                  Hours
+                </span>
+              </div>
+              <div className="text-center">
+                <Input
+                  type="number"
+                  value={minutes}
+                  onChange={(e) => setMinutes(e.target.value)}
+                  placeholder="0"
+                  className="touch-target text-2xl tabular-nums text-center bg-background/50"
+                />
+                <span className="text-xs text-muted-foreground uppercase tracking-wider mt-1 block">
+                  Min
+                </span>
+              </div>
+              <div className="text-center">
+                <Input
+                  type="number"
+                  value={seconds}
+                  onChange={(e) => setSeconds(e.target.value)}
+                  placeholder="0"
+                  className="touch-target text-2xl tabular-nums text-center bg-background/50"
+                />
+                <span className="text-xs text-muted-foreground uppercase tracking-wider mt-1 block">
+                  Sec
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs tracking-[0.2em] text-muted-foreground uppercase block mb-2">
+              DISTANCE (MILES)
+            </label>
+            <Input
+              type="number"
+              step="0.01"
+              value={distance}
+              onChange={(e) => setDistance(e.target.value)}
+              placeholder="e.g., 3.1"
+              className="touch-target text-2xl tabular-nums text-center bg-background/50"
+            />
+          </div>
+
+          {showIncline && (
+            <div>
+              <label className="text-xs tracking-[0.2em] text-muted-foreground uppercase block mb-2">
+                INCLINE (%)
+              </label>
+              <Input
+                type="number"
+                step="0.5"
+                value={incline}
+                onChange={(e) => setIncline(e.target.value)}
+                placeholder="e.g., 15"
+                className="touch-target text-2xl tabular-nums text-center bg-background/50"
+              />
+            </div>
+          )}
+
+          {showSpeed && (
+            <div>
+              <label className="text-xs tracking-[0.2em] text-muted-foreground uppercase block mb-2">
+                SPEED (MPH)
+              </label>
+              <Input
+                type="number"
+                step="0.1"
+                value={speed}
+                onChange={(e) => setSpeed(e.target.value)}
+                placeholder="e.g., 3.5"
+                className="touch-target text-2xl tabular-nums text-center bg-background/50"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs tracking-[0.2em] text-muted-foreground uppercase block mb-2">
+              NOTES (OPTIONAL)
+            </label>
+            <Textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="How did it feel? Weather, terrain, etc..."
+              className="min-h-[80px] bg-background/50"
+            />
+          </div>
+
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              onClick={() => setIsEditing(false)}
+              className="flex-1 touch-target font-display tracking-wider"
+            >
+              CANCEL
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={editedTotalSecs <= 0}
+              className="flex-1 touch-target font-display tracking-wider"
+            >
+              SAVE
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Time-in-zone bar (live sessions only) */}
       {entry.zoneSeconds && entry.zoneSeconds.some((s) => s > 0) && (() => {
@@ -608,7 +902,7 @@ function CardioEntryCard({
         );
       })()}
 
-      {entry.notes && (
+      {!isEditing && entry.notes && (
         <p className="text-sm text-muted-foreground mt-3 pl-18 italic">
           {entry.notes}
         </p>

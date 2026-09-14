@@ -39,3 +39,18 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local-only folders (kept on disk, not repo history)
+# trainer-os is meant to sit beside the repo (CLAUDE.md refers to ../trainer-os/)
+/trainer-os/
+# working briefs for agent sessions
+/.planning/
+# local agent config
+/.claude/
+
+# personal health and training data: kept on disk in _archive/, never committed
+# (a later delete does not remove a file from git history, so these stay ignored)
+# raw lab results
+/_archive/FUNCTION_HEALTH_RESULTS.md
+# personal training log
+/_archive/OLD-WORKOUTS-JUNE5.md

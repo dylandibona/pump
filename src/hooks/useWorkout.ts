@@ -11,6 +11,7 @@ import {
   CompletedInterval,
 } from '@/lib/types';
 import { normalizeExerciseName } from '@/lib/exercises';
+import { evaluateFinishedSession, type QueuedMoment } from '@/lib/milestones';
 import {
   saveSession,
   getSession,
@@ -422,16 +423,19 @@ export function useWorkout(options: UseWorkoutOptions = {}) {
   // Status is only pre-set here (auto). User can override from the summary
   // screen; the override path writes back via patchSession and doesn't need
   // to re-run this flow.
-  const completeSession = useCallback(() => {
+  const completeSession = useCallback((): QueuedMoment[] => {
     // Read fresh from storage rather than the ref: every mutation persists
     // synchronously, so storage is the authoritative latest state, and this
     // can't silently no-op the way the old mutate() path did when the ref was
     // null (which left sessions stuck "In Progress" with no endTime). Falls
     // back to the ref only if storage somehow lacks the row.
     const id = sessionRef.current?.id ?? options.sessionId;
-    if (!id) return;
+    if (!id) return [];
     const fresh = getSession(id) ?? sessionRef.current;
-    if (!fresh) return;
+    if (!fresh) return [];
+    // Re-saving a session that was already finished (editing from history)
+    // is not a fresh finish, so it never evaluates moments.
+    const isFreshFinish = !fresh.completed;
     const completed: WorkoutSession = {
       ...finalizeSession(fresh, { stampEnd: true }),
       // Snapshot the live-detected PR/baseline names so the Supabase sweep can
@@ -445,6 +449,11 @@ export function useWorkout(options: UseWorkoutOptions = {}) {
     setSession(completed);
     saveSession(completed);
     if (completed.type === 'gym') finalizePRs(completed);
+    // Milestone + planted moments, for any session type (GymWorkout and
+    // CardioWorkout both finish here). The Back auto-finish
+    // (finishOrDiscardSession) and the abandoned-session sweep
+    // (finalizeAbandonedSessions) never reach this.
+    return isFreshFinish ? evaluateFinishedSession(completed) : [];
   }, [options.sessionId, newPRs, newBaselines]);
 
   // Append a completed interval run to the session. Intervals are timed

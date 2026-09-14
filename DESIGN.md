@@ -35,6 +35,11 @@ Hero wordmark, primary CTAs, PR celebration, workout-complete, streaks.
 Everything fires: Monoton/Pacifico, full glow, gradients, the `pump-pr-burst.png`
 backdrop, sound, the live retrowave scene. Earned by the calm everywhere else.
 
+`MomentScreen` is the V3 full-screen surface. PR rewards, lifetime milestones,
+and plan-planted moments all render through it, strictly one at a time, so it
+stays the rarest and loudest screen in the app. Its entrance motion honors
+`prefers-reduced-motion` (fades only).
+
 **V2 — ATTITUDE** (ambient brand, the chrome)
 Screen titles, section headers, stat labels, tab bar, tags, card trim. Stays loud —
 Outfit 800 caps + tracking, spectrum-bar card edge, gradient headers — but **flat,
@@ -117,7 +122,7 @@ contract.
 **Active / brand assets (in use):**
 - `pump-header.png` — neon "Pump" banner, dashboard hero (V3)
 - `letspump3-transparent.png` — brushy "Let's Pump!" wordmark, sign-in splash (V3)
-- `new-PR.png` — wordmark over the PR burst (V3, in PRMomentScreen)
+- `new-PR.png`: wordmark over the PR burst (V3, the PR moment in `MomentScreen`)
 - `pump-pr-burst.png` — vertical 3:4 starburst backdrop for the PR moment
 - `pump-scene-empty.png` — floating dumbbell night-sky, sign-in + splash
 - `pump-scene-beach.png` — beach scene, dashboard first-run empty state (in use)
@@ -125,6 +130,18 @@ contract.
 - `pump-scene-gym.png` — neon gym, cockpit atmospheric header in `WorkoutTimerBar` (in use)
 - `pump-scene-cardio.png` — neon highway, reserved for the deferred cardio "start" splash
 - `pump-icon-192.png` / `pump-icon-512.png` / `apple-touch-icon.png` — PWA icons (wordmark)
+
+**Milestone moments (compressed final formats; used by `src/lib/milestones.ts` through `MomentScreen`):**
+- `/moment-volume.jpg`: backdrop (JPEG)
+- `/moment-sessions.jpg`: backdrop (JPEG)
+- `/moment-rare.jpg`: backdrop (JPEG)
+- `/moment-streak.jpg`: backdrop (JPEG)
+- `/moment-one-million.png`: PNG
+- `/moment-on-fire.png`: PNG
+- `/moment-milestone.mp3`: sound (MP3)
+- `/moment-rare.mp3`: sound (MP3)
+
+The earlier `.png` backdrops for these moments are deleted. Use the paths above.
 
 **Retired (archived in `_archive/`):**
 - v1 `DESIGN_SYSTEM.md` (Miami Heat Wave) — superseded by this doc.
@@ -176,6 +193,7 @@ For the latest punch list see **`MOCKUP_AUDIT.md`** at the project root.
   "Finish Workout" CTA. Timer logic unchanged.
 - **PR full-screen reward** — `PRMomentScreen` fires in-session when `newPRs`
   grows (`pump-pr-burst.png` + `new-PR.png` + Pacifico exercise + "up from").
+  (Generalized into `MomentScreen` in Pass 3; `PRMomentScreen.tsx` no longer exists.)
 - **Workout-complete hero scene band** — `pump-scene-complete.png` overlay +
   Pacifico session name + `min · sets · lbs moved` caption.
 - **Named feel rating** — Brutal / Tough / OK / Good / Easy (`SessionSummary`).

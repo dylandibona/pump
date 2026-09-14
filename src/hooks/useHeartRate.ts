@@ -20,6 +20,9 @@ export interface HeartRate {
   supported: boolean;       // native only — Web Bluetooth isn't available in the iOS PWA
   status: HRStatus;
   bpm: number | null;       // live beats per minute
+  // Latest reading, written on every notification without forcing a render.
+  // Read by time-driven accumulators (LiveCardio's 1s tick) so no reading is lost.
+  bpmRef: { readonly current: number | null };
   deviceName: string | null;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
@@ -33,10 +36,12 @@ export function useHeartRate(): HeartRate {
   const [bpm, setBpm] = useState<number | null>(null);
   const [deviceName, setDeviceName] = useState<string | null>(null);
   const deviceIdRef = useRef<string | null>(null);
+  const bpmRef = useRef<number | null>(null);
 
   const disconnect = useCallback(async () => {
     const id = deviceIdRef.current;
     deviceIdRef.current = null;
+    bpmRef.current = null;
     setBpm(null);
     setDeviceName(null);
     setStatus(supported ? 'idle' : 'unsupported');
@@ -63,11 +68,14 @@ export function useHeartRate(): HeartRate {
       await BleClient.connect(device.deviceId, () => {
         // Strap dropped the connection.
         deviceIdRef.current = null;
+        bpmRef.current = null;
         setBpm(null);
         setStatus('idle');
       });
       await BleClient.startNotifications(device.deviceId, HR_SERVICE, HR_MEASUREMENT, (value) => {
-        setBpm(parseHeartRate(value));
+        const reading = parseHeartRate(value);
+        bpmRef.current = reading;
+        setBpm(reading);
       });
       setStatus('connected');
     } catch (err) {
@@ -84,5 +92,5 @@ export function useHeartRate(): HeartRate {
     return () => { void disconnect(); };
   }, [disconnect]);
 
-  return { supported, status, bpm, deviceName, connect, disconnect };
+  return { supported, status, bpm, bpmRef, deviceName, connect, disconnect };
 }

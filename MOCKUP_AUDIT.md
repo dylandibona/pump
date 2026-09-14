@@ -25,7 +25,7 @@ Shipped — Pass 5 (Jun 6 2026) closed the audit:
   `glow-state--urgent`. Inline pink note panel on the active card. Pacifico
   "Finish Workout" CTA. **Timer logic unchanged.** Fused-superset rewrite
   deliberately NOT bundled (see deferred).
-- 🟢 **PR full-screen reward (§03)** — `PRMomentScreen.tsx`; fires in-session
+- 🟢 **PR full-screen reward (§03)**: `MomentScreen.tsx` (the PR descriptor since Pass 3); fires in-session
   when `newPRs` grows. `pump-pr-burst.png` + `new-PR.png` + Pacifico exercise
   + tabular `weight × reps` + "up from". Auto-dismiss 6s / tap-through.
 - 🟢 **Workout-complete hero band (§04)** — `pump-scene-complete.png` overlay
@@ -147,20 +147,19 @@ never executed.
 overlay: cyan "NEW PERSONAL RECORD" caps, Pacifico exercise name, big
 Outfit-tabular "185 × 8" with cyan glow, "up from 175 × 6" caption.
 
-**Live**: **doesn't exist as a real screen.** When a new best lands, the user
-sees the existing in-cockpit "NEW BEST!" banner — that's it. No full-screen
-reward moment fires.
+**Live**: shipped. When a set becomes a new best mid-session, `GymWorkout`
+opens `MomentScreen` with the PR descriptor: `pump-pr-burst.png` backdrop,
+`new-PR.png` wordmark, Pacifico exercise name, tabular "W × R", and the
+"up from" caption. Tap or "Keep going" dismisses; it auto-dismisses after 6s.
+Since Pass 3 the same screen also carries milestone and plan-planted moments,
+queued one at a time over the post-workout summary.
 
 | Item | Status | Notes |
 |---|---|---|
-| Trigger point in flow | 🟠 | When `newPRs` count goes up, we currently play a sound + show the banner. The full-screen reward never opens. |
-| Component file | 🟠 | Doesn't exist (`PRMomentScreen.tsx` or similar) |
-| Asset already in repo | 🟢 | `public/pump-pr-burst.png` is there, ready |
-
-**Suggested fix:** build the `PRMomentScreen` component, render it as a full-screen
-overlay (z-50, framer-motion fade) when `newPRs.length` rises during a session.
-Add a Continue / Done button to dismiss. Time-box auto-dismiss at e.g. 6s if
-untouched.
+| Trigger point in flow | 🟢 | Fires when `newPRs` grows during a session (sound via `playPRFeedback`) |
+| Component file | 🟢 | `MomentScreen.tsx` (generalized from `PRMomentScreen.tsx` in Pass 3) |
+| Asset already in repo | 🟢 | `public/pump-pr-burst.png` + `public/new-PR.png` |
+| Reduced motion | 🟢 | Entrance animation fades only under `prefers-reduced-motion` |
 
 ---
 

@@ -32,7 +32,7 @@ for the full system.
 - **Supersets** — chain-link connector (gradient lines + purple glow) between linked
   cards; tap to break; reorder via handle-drag sheet; members moved apart auto-unlink
 - Inline cardio + interval timer
-- **PR full-screen reward** (`PRMomentScreen`) — earned, rare, the loudest the
+- **PR full-screen reward** (`MomentScreen`): earned, rare, the loudest the
   app gets; local "NEW BEST" badge in-session
 - Per-exercise history + inline rest timer
 
@@ -121,7 +121,7 @@ src/
 │   └── workout/
 │       ├── Dashboard.tsx · SessionStart · SessionPreview
 │       ├── GymWorkout.tsx · CardioWorkout.tsx · LiveCardio.tsx  # live HR session
-│       ├── SessionSummary · PRMomentScreen · WorkoutHistory
+│       ├── SessionSummary · MomentScreen · WorkoutHistory
 │       ├── BloodPressureSheet · ReorderExercisesSheet · WorkoutTimerBar
 │       └── Timer · IntervalFlow · ExerciseAutocomplete
 ├── hooks/

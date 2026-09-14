@@ -12,13 +12,14 @@ import { RestTimerInline } from './Timer';
 import { WorkoutTimerBar } from './WorkoutTimerBar';
 import { IntervalFlow } from './IntervalFlow';
 import { ReorderExercisesSheet } from './ReorderExercisesSheet';
-import { PRMomentScreen } from './PRMomentScreen';
+import { MomentScreen } from './MomentScreen';
+import type { QueuedMoment } from '@/lib/milestones';
 import { Timer as TimerIcon, Zap } from 'lucide-react';
 import { useWorkout } from '@/hooks/useWorkout';
-import { GymExercise, GymSet, CardioActivity, CardioEntry } from '@/lib/types';
+import { GymExercise, GymSet, CardioActivity, CardioEntry, PlanIntervalSpec } from '@/lib/types';
 import { getExerciseHistory, getPRForExercise, computeE1RM, isWorkingSet, getSettings, saveSettings } from '@/lib/storage';
 import { playSetCompleteFeedback, playPRFeedback, preloadSound } from '@/lib/sounds';
-import { parseSessionDate } from '@/lib/utils';
+import { parseSessionDate, planSlotKind, isStrengthSlot, formatIntervalSpec } from '@/lib/utils';
 
 function displayWeight(lbs: number, unit: 'lbs' | 'kg'): string {
   if (unit === 'kg') return String(Math.round(lbs * 0.453592 * 10) / 10);
@@ -35,7 +36,7 @@ function parseInputWeight(val: string, unit: 'lbs' | 'kg'): number {
 interface GymWorkoutProps {
   sessionId?: string;
   planSession?: import('@/lib/types').PlanSession | null;
-  onComplete?: (result?: { prs: string[]; baselines: string[] }) => void;
+  onComplete?: (result?: { prs: string[]; baselines: string[]; moments?: QueuedMoment[] }) => void;
 }
 
 export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutProps) {
@@ -74,8 +75,14 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
 
   const [newExerciseName, setNewExerciseName] = useState('');
   const [showAddExercise, setShowAddExercise] = useState(!planSession);
-  const [showCardioSection, setShowCardioSection] = useState(false);
+  // Opens by default when the plan session prescribes cardio / intervals slots,
+  // so the prescription is visible; otherwise collapsed as before.
+  const [showCardioSection, setShowCardioSection] = useState(
+    () => !!planSession?.exercises.some((ex) => !isStrengthSlot(ex)),
+  );
   const [showIntervalFlow, setShowIntervalFlow] = useState(false);
+  // Which programmed intervals slot (if any) pre-fills the builder.
+  const [intervalPrefill, setIntervalPrefill] = useState<{ name: string; spec?: PlanIntervalSpec | null } | null>(null);
   const [linkingExerciseId, setLinkingExerciseId] = useState<string | null>(null);
   const [showReorder, setShowReorder] = useState(false);
   // Full-screen PR reward (mockup §03). Populated when newPRs grows; the
@@ -97,12 +104,18 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
     if (!planSession || !session || planLoadedRef.current || session.exercises?.length) return;
     planLoadedRef.current = true;
 
+    // Only strength slots become exercise cards. Cardio / intervals slots
+    // surface in the cardio section instead, and never get plannedSets /
+    // plannedWeight / plannedReps (meaningless there, and they would skew
+    // deriveExerciseStatus). A plan with no kind anywhere keeps every slot.
+    const strengthSlots = planSession.exercises.filter(isStrengthSlot);
+
     // Build name → shared groupId map by scanning the plan's supersetWith
     // declarations. Both ends of the pair share one id so the running
     // session's linkage UI treats them as one superset.
     const nameKey = (s: string) => s.trim().toLowerCase();
     const groupIds = new Map<string, string>();
-    planSession.exercises.forEach((planEx) => {
+    strengthSlots.forEach((planEx) => {
       if (!planEx.supersetWith) return;
       const selfKey = nameKey(planEx.name);
       const partnerKey = nameKey(planEx.supersetWith);
@@ -112,7 +125,7 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
       groupIds.set(partnerKey, groupId);
     });
 
-    const items = planSession.exercises.map((planEx) => {
+    const items = strengthSlots.map((planEx) => {
       const targetWeight = planEx.isBodyweight ? 0 : (planEx.targetWeight ?? 0);
       const setCount = planEx.sets ?? 3;
       const initialSets: import('@/lib/types').GymSet[] = Array.from({ length: setCount }, () => ({
@@ -183,8 +196,8 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
   }, [addExercise]);
 
   const handleComplete = () => {
-    completeSession();
-    onComplete?.({ prs: newPRs, baselines: newBaselines });
+    const moments = completeSession();
+    onComplete?.({ prs: newPRs, baselines: newBaselines, moments });
   };
 
   if (!session) return null;
@@ -200,6 +213,9 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
   const doneEx = exs.filter(e => e.sets.length > 0 && !e.sets.some(s => s.isPlanned) && e.sets.some(isWorkingSet)).length;
   const activeEx = exs.find(e => e.sets.some(s => s.isPlanned)) ?? exs[exs.length - 1];
   const planName = planSession?.name ?? 'Workout';
+  // Prescribed cardio / intervals slots in a mixed plan session (empty for
+  // strength-only and free-form sessions). Routed on kind, never on sets.
+  const programmedSlots = planSession?.exercises.filter((ex) => !isStrengthSlot(ex)) ?? [];
   const metaLabel = totalEx > 0 ? `${planName} · ${doneEx} of ${totalEx} done` : planName;
 
   return (
@@ -428,6 +444,49 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
               exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden"
             >
+              {/* What the plan prescribed. Cardio is read-only (no auto-started
+                  timer); intervals slots open the builder pre-filled. */}
+              {programmedSlots.length > 0 && (
+                <div className="glass border-t-0 px-4 pt-4 space-y-2">
+                  <p className="text-[10px] tracking-[0.18em] uppercase font-bold" style={{ color: 'var(--pump-text-dim)' }}>
+                    Programmed
+                  </p>
+                  {programmedSlots.map((slot, i) =>
+                    planSlotKind(slot) === 'intervals' ? (
+                      <button
+                        key={`${slot.name}-${i}`}
+                        type="button"
+                        onClick={() => {
+                          setIntervalPrefill({ name: slot.name, spec: slot.intervalSpec });
+                          setShowIntervalFlow(true);
+                        }}
+                        className="w-full flex items-center justify-between gap-3 p-3 text-left bg-secondary/30 border border-[color:var(--pump-purple)]/30"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Zap className="w-4 h-4 shrink-0 text-[color:var(--pump-purple)]" />
+                          <span className="font-display text-sm tracking-wider truncate">{slot.name.toUpperCase()}</span>
+                        </span>
+                        <span className="text-xs tabular-nums text-muted-foreground shrink-0">
+                          {slot.intervalSpec ? formatIntervalSpec(slot.intervalSpec) : 'Build'} · START
+                        </span>
+                      </button>
+                    ) : (
+                      <div
+                        key={`${slot.name}-${i}`}
+                        className="flex items-center justify-between gap-3 p-3 bg-secondary/30 border border-accent/20"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Activity className="w-4 h-4 shrink-0 text-accent" />
+                          <span className="font-display text-sm tracking-wider truncate">{slot.name.toUpperCase()}</span>
+                        </span>
+                        <span className="text-xs tabular-nums text-muted-foreground shrink-0">
+                          {slot.targetDurationMin != null ? `${slot.targetDurationMin} min programmed` : 'Programmed'}
+                        </span>
+                      </div>
+                    ),
+                  )}
+                </div>
+              )}
               <InlineCardioForm
                 cardioEntries={session.cardio || []}
                 onAdd={(activity, distance, duration, notes, incline, speed) => addCardioEntry(activity, distance, duration, notes, incline, speed)}
@@ -471,7 +530,10 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
           </div>
         )}
         <button
-          onClick={() => setShowIntervalFlow(true)}
+          onClick={() => {
+            setIntervalPrefill(null);
+            setShowIntervalFlow(true);
+          }}
           className="w-full flex items-center justify-center gap-2 px-4 py-3 glass border-l-2 border-[color:var(--pump-purple)]/50"
         >
           <Zap className="w-4 h-4 text-[color:var(--pump-purple)]" />
@@ -541,6 +603,8 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
       <IntervalFlow
         open={showIntervalFlow}
         onClose={() => setShowIntervalFlow(false)}
+        initialSpec={intervalPrefill?.spec}
+        initialName={intervalPrefill?.name}
         onComplete={(completed) => {
           logInterval(completed);
           setShowIntervalFlow(false);
@@ -558,12 +622,20 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
       {/* Full-screen PR reward (mockup §03) */}
       <AnimatePresence>
         {prMoment && (
-          <PRMomentScreen
-            exercise={prMoment.exercise}
-            weight={prMoment.weight}
-            reps={prMoment.reps}
-            prevWeight={prMoment.prevWeight}
-            prevReps={prMoment.prevReps}
+          <MomentScreen
+            // The PR moment: same assets, text, and layout as the old
+            // PRMomentScreen. No sound here; playPRFeedback already fired above.
+            moment={{
+              backdrop: '/pump-pr-burst.png',
+              wordmark: '/new-PR.png',
+              wordmarkAlt: 'New PR!',
+              copy: prMoment.exercise,
+              headline: `${prMoment.weight} × ${prMoment.reps}`,
+              sub: prMoment.prevWeight != null && prMoment.prevReps != null
+                ? `up from ${prMoment.prevWeight} × ${prMoment.prevReps}`
+                : undefined,
+              dismissLabel: 'Dismiss personal record',
+            }}
             onDismiss={() => setPrMoment(null)}
           />
         )}
@@ -1133,7 +1205,7 @@ function InlineCardioForm({ cardioEntries, onAdd, onRemove }: InlineCardioFormPr
               <Input type="number" step="0.01" value={distance} onChange={e => setDistance(e.target.value)} placeholder="0.0" className="touch-target text-center tabular-nums" />
             </div>
           </div>
-          {selectedActivity === 'walk' && (
+          {(selectedActivity === 'walk' || selectedActivity === 'run') && (
             <div>
               <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1">Incline % (opt)</label>
               <Input type="number" step="0.5" value={incline} onChange={e => setIncline(e.target.value)} placeholder="0" className="touch-target text-center tabular-nums" />

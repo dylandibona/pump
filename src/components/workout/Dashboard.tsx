@@ -296,17 +296,28 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
                       {session.endTime ? ` · ${formatDuration(session.startTime, session.endTime)}` : ''}
                     </p>
                   </div>
+                  {/* Right-side stats, same pattern as the History rows: each
+                      stat only when the session has that content, so an
+                      intervals-only session never reads "0 exercises" / "0.0 mi". */}
                   <div className="text-right">
-                    {session.type === 'gym' && session.exercises && (
+                    {session.type === 'gym' && session.exercises && session.exercises.length > 0 && (
                       <p className="text-sm tabular-nums" style={{ color: 'var(--pump-text-mid)' }}>
                         {session.exercises.length} exercises
                       </p>
                     )}
-                    {session.type === 'cardio' && session.cardio && (
+                    {session.type === 'cardio' && session.cardio && session.cardio.length > 0 && (
                       <p className="text-sm tabular-nums" style={{ color: 'var(--pump-cyan-deep)' }}>
                         {session.cardio.reduce((sum, c) => sum + (c.distance ?? 0), 0).toFixed(1)} mi
                       </p>
                     )}
+                    {session.intervals && session.intervals.length > 0 && (() => {
+                      const secs = session.intervals.reduce((sum, iv) => sum + iv.totalDuration, 0);
+                      return (
+                        <p className="text-sm tabular-nums" style={{ color: 'var(--pump-purple)' }}>
+                          {session.intervals.length} {session.intervals.length === 1 ? 'interval' : 'intervals'} · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+                        </p>
+                      );
+                    })()}
                   </div>
                 </motion.button>
               ))}
@@ -497,7 +508,22 @@ function LastSessionCard({
   const volLabel = volume >= 1000 ? `${(volume / 1000).toFixed(0)}K` : `${volume}`;
   const distance = session.cardio?.reduce((s, c) => s + (c.distance ?? 0), 0) ?? 0;
 
-  const stats = isGym
+  // Logged intervals. A plan intervals session has no lifting and no cardio,
+  // so its tiles become interval stats instead of zeros. Alongside lifting or
+  // cardio, intervals show as a caption line under the tiles (the History row
+  // pattern), keeping the three-tile grid readable at phone width.
+  const intervalCount = session.intervals?.length ?? 0;
+  const intervalSecs = session.intervals?.reduce((s, iv) => s + iv.totalDuration, 0) ?? 0;
+  const intervalTime = `${Math.floor(intervalSecs / 60)}:${String(intervalSecs % 60).padStart(2, '0')}`;
+  const intervalsOnly = intervalCount > 0 && !session.exercises?.length && !session.cardio?.length;
+
+  const stats = intervalsOnly
+    ? [
+        { v: durLabel, l: 'Time' },
+        { v: String(intervalCount), l: intervalCount === 1 ? 'Interval' : 'Intervals' },
+        { v: intervalTime, l: 'Interval time' },
+      ]
+    : isGym
     ? [
         { v: durLabel, l: 'Time' },
         { v: String(workingSets.length), l: 'Sets' },
@@ -551,6 +577,11 @@ function LastSessionCard({
           </div>
         ))}
       </div>
+      {intervalCount > 0 && !intervalsOnly && (
+        <p className="px-4 pb-4 -mt-2 text-xs tabular-nums text-center" style={{ color: 'var(--pump-purple)' }}>
+          {intervalCount} {intervalCount === 1 ? 'interval' : 'intervals'} · {intervalTime}
+        </p>
+      )}
     </motion.button>
   );
 }

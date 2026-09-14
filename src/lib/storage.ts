@@ -65,11 +65,13 @@ export function isWorkingSet(s: GymSet): boolean {
 //
 // Thresholds agreed with trainer:
 //   skipped:   0 sets logged, OR <25% of planned sets completed.
-//   partial:   25-74% of planned sets, OR >=75% sets but avg load <70% of target.
-//   completed: >=75% of planned sets AND (load check passes, or no target).
+//   partial:   25-74% of planned sets.
+//   completed: >=75% of planned sets, or any real work on a free-form exercise.
 //
-// Load check: skipped for bodyweight exercises (no target weight comparison
-// possible) and for free-form exercises without a captured plannedWeight.
+// Status measures set completion only. Load plays no part: training lighter
+// than the programmed weight is a deliberate choice and never downgrades an
+// exercise to partial. The load signal reaches the trainer through the BRIEF
+// instead (brief.ts appends "avg X vs target Y" when load is off target).
 // The 3-of-4 "last-set cap" case falls naturally into completed at 75%.
 //
 // MUST be called before isPlanned placeholders are stripped — partial/
@@ -91,15 +93,6 @@ export function deriveExerciseStatus(ex: GymExercise): ExerciseStatus {
 
   if (completionRatio < 0.25) return 'skipped';
   if (completionRatio < 0.75) return 'partial';
-
-  // >=75% sets — now check load. Bodyweight exercises + exercises with no
-  // captured target weight bypass the load check.
-  const target = ex.plannedWeight ?? 0;
-  const weightedLogged = loggedSets.filter(s => !s.isBodyweight && s.weight > 0);
-  if (target > 0 && weightedLogged.length > 0) {
-    const avg = weightedLogged.reduce((sum, s) => sum + s.weight, 0) / weightedLogged.length;
-    if (avg / target < 0.70) return 'partial';
-  }
 
   return 'completed';
 }
@@ -590,6 +583,22 @@ export function getExerciseHistory(exerciseName: string, limit: number = 5): { d
 }
 
 // Stats operations
+// Volume of one session: weight × reps over the working sets of a gym session.
+// The single source for the dashboard's "Lbs Moved" (getWorkoutStats) and the
+// volume milestones (milestones.ts), so those two numbers can never disagree.
+export function sessionVolume(session: WorkoutSession): number {
+  if (session.type !== 'gym' || !session.exercises) return 0;
+  let volume = 0;
+  session.exercises.forEach(exercise => {
+    exercise.sets.forEach(set => {
+      if (isWorkingSet(set)) {
+        volume += set.weight * set.reps;
+      }
+    });
+  });
+  return volume;
+}
+
 export function getWorkoutStats() {
   const data = getWorkoutData();
 
@@ -602,15 +611,7 @@ export function getWorkoutStats() {
   // session summary, and PR eligibility.
   let totalVolume = 0;
   data.sessions.forEach(session => {
-    if (session.type === 'gym' && session.exercises) {
-      session.exercises.forEach(exercise => {
-        exercise.sets.forEach(set => {
-          if (isWorkingSet(set)) {
-            totalVolume += set.weight * set.reps;
-          }
-        });
-      });
-    }
+    totalVolume += sessionVolume(session);
   });
 
   // Calculate total distance for cardio sessions

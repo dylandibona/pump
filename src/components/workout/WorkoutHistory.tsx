@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Dumbbell, Activity, Inbox } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { getWorkoutData, deleteSession, getPlan, isWorkingSet } from '@/lib/storage';
+import { getWorkoutData, deleteSession, getPlan, sessionVolume } from '@/lib/storage';
 import { WorkoutSession } from '@/lib/types';
 import { parseSessionDate, sessionLabel } from '@/lib/utils';
 
@@ -82,17 +82,10 @@ export function WorkoutHistory({ onBack, onViewSession }: WorkoutHistoryProps) {
   }).length;
 
   // Topline totals for the header banner (respect the active filter).
+  // Same formula as the dashboard's Lbs Moved and the volume milestones
+  // (storage.sessionVolume), so all three surfaces count volume one way.
   const totalVolume = useMemo(
-    () =>
-      filteredSessions.reduce(
-        (sum, s) =>
-          sum +
-          (s.exercises?.reduce(
-            (v, ex) => v + ex.sets.filter(isWorkingSet).reduce((a, set) => a + set.weight * set.reps, 0),
-            0,
-          ) ?? 0),
-        0,
-      ),
+    () => filteredSessions.reduce((sum, s) => sum + sessionVolume(s), 0),
     [filteredSessions],
   );
   const totalDistance = useMemo(
@@ -261,16 +254,26 @@ export function WorkoutHistory({ onBack, onViewSession }: WorkoutHistoryProps) {
                               </div>
                             </div>
                             <div className="text-right">
-                              {session.type === 'gym' && session.exercises && (
+                              {session.type === 'gym' && session.exercises && session.exercises.length > 0 && (
                                 <p className="text-sm tabular-nums" style={{ color: 'var(--pump-text-mid)' }}>
                                   {session.exercises.length} exercises
                                 </p>
                               )}
-                              {session.type === 'cardio' && session.cardio && (
+                              {session.type === 'cardio' && session.cardio && session.cardio.length > 0 && (
                                 <p className="text-sm tabular-nums" style={{ color: 'var(--pump-cyan-deep)' }}>
                                   {session.cardio.reduce((sum, c) => sum + (c.distance ?? 0), 0).toFixed(2)} mi
                                 </p>
                               )}
+                              {/* Logged intervals, any session type. A plan intervals
+                                  session may have no cardio entries at all. */}
+                              {session.intervals && session.intervals.length > 0 && (() => {
+                                const secs = session.intervals.reduce((sum, iv) => sum + iv.totalDuration, 0);
+                                return (
+                                  <p className="text-sm tabular-nums" style={{ color: 'var(--pump-purple)' }}>
+                                    {session.intervals.length} {session.intervals.length === 1 ? 'interval' : 'intervals'} · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+                                  </p>
+                                );
+                              })()}
                             </div>
                           </div>
 

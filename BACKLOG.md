@@ -4,6 +4,118 @@
 
 ## Completed
 
+### Sep 14 2026: Pass 3 milestone moments
+- [x] **MomentScreen** (`MomentScreen.tsx`, replaces `PRMomentScreen.tsx`). One
+  descriptor-driven V3 screen for PRs, milestones, and planted moments. The PR
+  moment is verified identical to before by comparing rendered HTML with and
+  without "up from". Entrance motion fades only under `prefers-reduced-motion`.
+- [x] **Milestone registry + engine** (`src/lib/milestones.ts`). The six
+  trigger-table milestones in table order, computed from one history pass.
+  Volume shares `storage.sessionVolume` with the dashboard's Lbs Moved; streaks
+  use Monday-start local weeks.
+- [x] **Silent first-run backfill.** Already-satisfied milestones are marked
+  fired without showing, against history minus the session just finished; the
+  sentinel is written last. Checked against the 56-session Supabase history:
+  marks nothing and queues nothing, as the trigger table predicts.
+- [x] **Evaluation at Finish for gym and cardio** (`useWorkout.completeSession`,
+  after `finalizePRs`). Skipped for Back auto-finish, the abandoned-session
+  sweep, and edit re-saves of completed sessions.
+- [x] **Queue over the summary** (`page.tsx`). One moment at a time, PR first,
+  then registry order, then planted; leaving the summary drops the rest.
+  Fire-once keys burn when a moment shows.
+- [x] **Planted moments** from the plan `moments` array: `always`,
+  `plan:activated`, `session:<planSessionId>`; unknown triggers ignored.
+- [x] **Moment sounds** as sampled entries in `sounds.ts`, plus
+  `playSampleSound(path)`. PR explosion, `setComplete`, `timerDone`, and the
+  visibility listener unchanged.
+- [x] **History "0 exercises"** now omitted for a gym session with no exercises.
+
+### Sep 14 2026: Pass 2 follow-up
+- [x] **A finished live session is never lost** (`LiveCardio.tsx`, `CardioWorkout`
+  `onLog`). Restores write-on-Stop: `onLog` persists the entry synchronously
+  and returns its id. The incline / distance step is now a refinement of that
+  saved entry (DONE when empty, ADD TO ENTRY otherwise), sending only filled-in
+  keys through `onRefine`. Leaving or killing the app before it only skips the
+  refinement. Verified with a throwaway script running `useWorkout`'s real
+  storage path: the entry survives with all HR fields when refinement never
+  runs, and a later refine leaves them untouched.
+- [x] **Strap drop no longer strands a session** (`LiveCardio.tsx`). While
+  recording, the panel and Stop stay up regardless of connection state, with a
+  disconnected / reconnect line; time keeps counting with no HR credit.
+- [x] **Logged intervals render outside the BRIEF** (session detail in
+  `page.tsx`, `SessionSummary.tsx`, `WorkoutHistory.tsx`). Name, total time, and
+  round structure, using each surface's existing card / row pattern.
+- [x] **Gym inline cardio incline** now shows for walk and run, matching the
+  cardio screen.
+- [x] **Dashboard renders intervals** (`Dashboard.tsx`). Recent rows add
+  "N intervals · m:ss" and drop zero stats (History row pattern);
+  `LastSessionCard` shows interval tiles for an intervals-only session and an
+  interval caption when they sit alongside lifting or cardio.
+- [x] **Session detail shows cardio on gym sessions** (`page.tsx`). Cardio
+  entries render whenever present, for any session type, like intervals.
+- [x] **Milestone assets recorded for Pass 3** in `DESIGN.md` §7: four JPEG
+  backdrops, two PNGs, two MP3s. The old `.png` backdrops are deleted. No code
+  references them yet.
+
+### Sep 14 2026: Pass 2 coaching blockers
+- [x] **Item 4: HR time series + time-weighted avgHr** (`useHeartRate.ts`,
+  `LiveCardio.tsx`, `types.ts`). The old `bpm`-keyed effect only ran when the
+  value changed, so the mean was weighted by volatility and zone time was
+  credited only at change boundaries. Replaced with one 1-second tick while
+  recording that credits the held bpm (from a new `bpmRef`) to the sum, max, and
+  zone, and pushes a `{ t, bpm }` sample every 10 seconds into
+  `CardioEntry.hrSamples`. Captured only, not rendered. Reaches Supabase inside
+  the session `payload` (the row writes the whole session object) with no sync
+  change.
+- [x] **Item 5: plan cardio / intervals sessions route to the right surface**
+  (`page.tsx`, `SessionPreview.tsx`, `GymWorkout.tsx`, `CardioWorkout.tsx`,
+  `IntervalFlow.tsx`, helpers in `utils.ts`). Routes on slot `kind` before
+  reading sets. All-cardio / intervals sessions open `CardioWorkout` with a
+  PROGRAMMED card; mixed sessions keep strength cards and list the rest in
+  GymWorkout's CARDIO section; intervals slots pre-fill `IntervalFlow` from
+  `intervalSpec`; cardio slots show `targetDurationMin`. Non-strength slots get
+  no planned-set pre-fill. Preview shows each slot's prescription. The live v17
+  plan sets no `kind` (checked in Supabase), so every session launches as before.
+- [x] **Item 7: incline + distance on live cardio entries** (`LiveCardio.tsx`,
+  plus the `onLog` handler in `CardioWorkout.tsx`). After Stop, one quick step
+  with optional incline (walk and run) and distance, and a single Save.
+  Corrections still go through the entry card's edit mode.
+
+### Sep 14 2026: Plan schema step (additive, no behavior change)
+- [x] **Widened the plan contract for Pass 2 / Pass 3** (`types.ts`,
+  `plan-validation.ts` only). `PlanExercise` gains optional `kind`
+  (strength / cardio / intervals, absent = strength), `targetDurationMin`, and
+  a flat `intervalSpec`. `TrainerPlan` gains an optional `moments` registry
+  with unknown keys preserved. The validator requires `sets` / `targetReps`
+  for strength exactly as before, relaxes them for cardio and intervals (type
+  still checked when present), and gives specific errors for an unknown
+  `kind`, a malformed `intervalSpec`, and bad or duplicate moments. All fields
+  inert until Pass 2 routes on them.
+- [x] **v17 verified, not assumed.** A throwaway script ran the live active
+  plan (row version 17, byte-checked against the database by md5) through the
+  old and new validators: zero errors from both, normalized output strictly
+  deep-equal. Script deleted afterwards.
+
+### Sep 14 2026: Pass 1 stability (`.planning/pass-1-stability.md`)
+- [x] **Cues go silent after backgrounding** (`sounds.ts`). A one-time
+  `visibilitychange` listener recovers the AudioContext on return: a closed
+  context is dropped (with its decoded buffers) so the next cue rebuilds it; a
+  suspended or WebKit `interrupted` context is resumed, then a silent one-frame
+  buffer reopens iOS output. No new dependencies.
+- [x] **Completed exercises saved as PARTIAL** (`storage.ts`, `brief.ts`).
+  Removed the load rule in `deriveExerciseStatus` that downgraded an exercise
+  when average weight was under 70% of target. Status now tracks set completion
+  only. The load signal moved into the BRIEF as `(avg X vs target Y)` on the
+  exercise line when average working-set weight is outside 90-110% of target.
+  **Forward-only by decision:** status is written once at finalize, so sessions
+  finished before this change keep the PARTIAL the old rule gave them. No
+  backfill, heal-on-load, or sweep. Old PARTIALs in History are expected.
+- [x] **Cardio entries not editable after logging** (`CardioWorkout.tsx`).
+  `CardioEntryCard` declared `onUpdate` but never used it. Added a pencil edit
+  mode (duration, distance, incline, speed, notes) that saves only changed keys,
+  so live HR data survives. Duration helpers lifted to module scope and shared
+  with the add form.
+
 ### Jun 30 2026 session — TestFlight build 4 + plan label sync
 - [x] **Native republish to TestFlight** — `npm run build` → `npx cap sync ios`
   → bumped `CURRENT_PROJECT_VERSION` 3 → 4 (both Debug/Release configs in
@@ -249,7 +361,7 @@ Goal: start a cardio session that tracks time + HR, finish with notes.
   in pure-PWA form.
 
 Pragmatic paths, by effort:
-- [ ] **Manual avg/max HR fields on cardio entries** (easy — ships now) — type
+- [x] **Manual avg/max HR fields on cardio entries** (shipped Jun 22). Type
   the numbers off the COROS watch at the end, with notes. Fits the post-hoc
   logging model. _Supersedes "Heart rate zone (manual)"._
 - [ ] **#2 — Strava import (COROS → Strava → Pump)** (medium — planned next step
@@ -271,8 +383,9 @@ Pragmatic paths, by effort:
   - [x] Time-in-zone (Jun 22) — Dylan's trainer zones in `hr-zones.ts`; LiveCardio
     accumulates seconds/zone → `CardioEntry.zoneSeconds`, shown as a zone bar +
     in the BRIEF + payload. Live zone chip during the session.
-  - [ ] Raw HR sample stream (per-second curve) — skipped for now; the zone
-    breakdown + avg/max cover the coaching need. Add if finer analysis is wanted.
+  - [x] Raw HR sample stream (Sep 14, Pass 2). Captured as a 10-second
+    downsample in `CardioEntry.hrSamples` from the live tick loop; rides in the
+    payload. Not rendered anywhere yet.
   - [ ] **HealthKit read** (still future) — a separate native capability if we
     later want Apple Health import; not needed for live BLE.
 

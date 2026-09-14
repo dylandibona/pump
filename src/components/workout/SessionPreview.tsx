@@ -6,6 +6,7 @@ import { ChevronRight, Pencil, Check, X, Link2, StickyNote } from 'lucide-react'
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TrainerPlan, PlanSession, PlanExercise } from '@/lib/types';
+import { planSlotKind, isStrengthSlot, formatIntervalSpec, intervalSpecSeconds } from '@/lib/utils';
 
 interface SessionPreviewProps {
   plan: TrainerPlan;
@@ -19,12 +20,32 @@ interface SessionPreviewProps {
 function estimateDuration(exercises: PlanExercise[]): number {
   let seconds = 0;
   for (const ex of exercises) {
+    // Route on kind before sets / targetReps: non-strength slots carry sets 0
+    // and targetReps "" by design, so they count their prescribed time instead.
+    const kind = planSlotKind(ex);
+    if (kind === 'cardio') {
+      seconds += (ex.targetDurationMin ?? 0) * 60;
+      continue;
+    }
+    if (kind === 'intervals') {
+      seconds += ex.intervalSpec ? intervalSpecSeconds(ex.intervalSpec) : 0;
+      continue;
+    }
     const reps = midpointReps(ex.targetReps);
     // 3s/rep under load + 60s rest per set
     const perSet = reps * 3 + 60;
     seconds += ex.sets * perSet;
   }
   return Math.round(seconds / 60);
+}
+
+// Prescription line for a cardio or intervals slot (strength rows keep the
+// sets · reps · weight line).
+function nonStrengthPrescription(ex: PlanExercise): string {
+  if (planSlotKind(ex) === 'intervals') {
+    return ex.intervalSpec ? `Intervals · ${formatIntervalSpec(ex.intervalSpec)}` : 'Intervals';
+  }
+  return ex.targetDurationMin != null ? `Cardio · ${ex.targetDurationMin} min` : 'Cardio';
 }
 
 function midpointReps(target: string): number {
@@ -102,6 +123,7 @@ export function SessionPreview({ plan, planSession, onStart, onCancel }: Session
       <div className="space-y-3">
         {adjusted.map((ex, i) => {
           const isEditing = editingIdx === i;
+          const isStrength = isStrengthSlot(ex);
           const partner = supersetPartners[i];
           const noteOpen = expandedNotes.has(i);
           const weightDisplay = ex.isBodyweight
@@ -136,7 +158,11 @@ export function SessionPreview({ plan, planSession, onStart, onCancel }: Session
                     )}
                   </div>
 
-                  {!isEditing ? (
+                  {!isStrength ? (
+                    <p className="text-sm text-muted-foreground mt-1 tabular-nums">
+                      {nonStrengthPrescription(ex)}
+                    </p>
+                  ) : !isEditing ? (
                     <p className="text-sm text-muted-foreground mt-1 tabular-nums">
                       {ex.sets} sets · {ex.targetReps} reps · {weightDisplay}
                     </p>
@@ -172,6 +198,9 @@ export function SessionPreview({ plan, planSession, onStart, onCancel }: Session
                   )}
                 </div>
 
+                {/* Reps / weight editor is strength-only; cardio and intervals
+                    slots have no reps or weight to adjust. */}
+                {isStrength && (
                 <button
                   onClick={() => setEditingIdx(isEditing ? null : i)}
                   className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
@@ -179,6 +208,7 @@ export function SessionPreview({ plan, planSession, onStart, onCancel }: Session
                 >
                   {isEditing ? <Check className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
                 </button>
+                )}
               </div>
 
               {ex.notes && (

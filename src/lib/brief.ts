@@ -59,7 +59,22 @@ export function generateBrief(
       const superset = ex.supersetGroupId ? ' ⚡SUPERSET' : '';
       const equipStr = ex.equipment ? ` [${ex.equipment}]` : '';
       const prFlag = newPRs.includes(ex.name) ? ' 🏆PR' : '';
-      brief += `${ex.name.toUpperCase()}${equipStr}${superset}${prFlag}${target ? ` (${target})` : ''}\n`;
+
+      // Load signal: status no longer downgrades for training light, so flag
+      // average working-set weight here when it lands outside 90-110% of the
+      // captured target. Bodyweight and target-less exercises emit nothing.
+      let loadNote = '';
+      const plannedWeight = ex.plannedWeight ?? 0;
+      const weightedSets = ex.sets.filter(isWorkingSet);
+      if (plannedWeight > 0 && weightedSets.length > 0) {
+        const avg = weightedSets.reduce((sum, s) => sum + s.weight, 0) / weightedSets.length;
+        const ratio = avg / plannedWeight;
+        if (ratio < 0.9 || ratio > 1.1) {
+          loadNote = ` (avg ${Math.round(avg)} vs target ${Math.round(plannedWeight)})`;
+        }
+      }
+
+      brief += `${ex.name.toUpperCase()}${equipStr}${superset}${prFlag}${target ? ` (${target})` : ''}${loadNote}\n`;
 
       // Emit explicit status line per trainer request — no more inferring
       // skipped from empty set lists. Reason appended when present so the
