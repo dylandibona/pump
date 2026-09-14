@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Dumbbell, Activity, Inbox } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { getWorkoutData, deleteSession, getPlan, sessionVolume } from '@/lib/storage';
+import { getWorkoutData, deleteSession, getPlan, sessionVolume, hasLoggedData } from '@/lib/storage';
 import { WorkoutSession } from '@/lib/types';
 import { parseSessionDate, sessionLabel } from '@/lib/utils';
 
@@ -19,7 +19,9 @@ export function WorkoutHistory({ onBack, onViewSession }: WorkoutHistoryProps) {
   const [filter, setFilter] = useState<'all' | 'gym' | 'cardio'>('all');
   const data = useMemo(() => getWorkoutData(), []);
   const plan = useMemo(() => getPlan(), []);
-  const [sessions, setSessions] = useState(data.sessions);
+  // Content-free sessions are hidden (they hold nothing to read), which also
+  // keeps them out of the banner totals and month groups derived below.
+  const [sessions, setSessions] = useState(() => data.sessions.filter(hasLoggedData));
 
   const filteredSessions = useMemo(() => {
     const filtered = filter === 'all'

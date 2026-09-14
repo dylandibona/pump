@@ -17,7 +17,7 @@
 // Fire-once keys are written when a moment is shown, or silently by the backfill.
 import type { MomentDescriptor } from '@/components/workout/MomentScreen';
 import type { TrainerPlan, WorkoutSession } from './types';
-import { getWorkoutData, getPlan, sessionVolume } from './storage';
+import { getWorkoutData, getPlan, sessionVolume, hasLoggedData } from './storage';
 import { getPlanRowVersion } from './plan-sync';
 import { parseSessionDate } from './utils';
 
@@ -45,9 +45,9 @@ export interface QueuedMoment {
 
 interface HistorySummary {
   lifetimeVolume: number; // same computation as the dashboard's "Lbs Moved"
-  completedSessions: number; // completed sessions of any type
+  completedSessions: number; // completed sessions of any type with content (hasLoggedData)
   bestSessionVolume: number; // largest single completed session
-  weekCounts: Map<number, number>; // completed sessions per Monday-start week
+  weekCounts: Map<number, number>; // completed sessions with content per Monday-start week
 }
 
 // Monday-start local calendar week, as a consecutive integer (adjacent weeks
@@ -73,7 +73,9 @@ function summarizeHistory(sessions: WorkoutSession[], excludeId?: string): Histo
     // Summed over every session, exactly as getWorkoutStats does, so this
     // number and the dashboard's can never disagree.
     lifetimeVolume += volume;
-    if (!s.completed) continue;
+    // A content-free session isn't a workout (storage.hasLoggedData), so it
+    // counts toward neither the session totals nor a streak week.
+    if (!s.completed || !hasLoggedData(s)) continue;
     completedSessions++;
     if (volume > bestSessionVolume) bestSessionVolume = volume;
     const week = weekIndex(s.date);

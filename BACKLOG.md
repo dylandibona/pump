@@ -4,6 +4,40 @@
 
 ## Completed
 
+### Sep 14 2026: Empty sessions stop counting as workouts
+- [x] **One definition of a workout.** `storage.hasLoggedData` (a logged set,
+  a cardio entry, or a logged interval; planned placeholders don't count) now
+  gates every workout count: `getWorkoutStats` totals, `getRecentSessions`
+  (recent rows + Last Session card), the `WorkoutHistory` list, banner, and
+  month groups, and `milestones.summarizeHistory` (session count and streak
+  weeks). Local history held 20 content-free sessions: 15 import artifacts
+  sharing a date with a real session, plus 5 standalone days whose data was
+  never captured (Jun 25, Jul 13, Aug 22, Aug 30, Sep 5). On a fixture that
+  mirrors it (67 stored, 20 content-free) WORKOUTS goes from 67 to 47. Volume is
+  unchanged, and milestone fire-once keys and queued moments are identical
+  before and after.
+- [x] **Stored data untouched.** No deletion, migration, or sweep: the empty
+  sessions stay in localStorage and Supabase. The backup row's "N sessions on
+  this device" still counts every stored session (`storedSessions`), so it can
+  read higher than WORKOUTS.
+- [ ] **Known inaccuracy, deliberately not fixed: June 6 is stored twice** with
+  identical content, which inflates Lbs Moved by about 21,600 lbs and counts
+  one extra workout. Both copies have content, so `hasLoggedData` can't tell
+  them apart. Catching it needs a content-similarity heuristic, and that risks
+  hiding or deleting real back-to-back sessions. Left in place on purpose.
+
+### Sep 14 2026: Set sound survives backgrounding (again)
+- [x] **Root cause:** `playSound` only resumed a `suspended` AudioContext. After
+  the app is backgrounded, iOS usually leaves it `interrupted` or `closed`, and a
+  `resume()` from the visibility listener without a tap can be refused, so every
+  later cue played into a dead context. Build 5's listener didn't cover this.
+- [x] **Fix** (`sounds.ts`): every cue goes through `readyCtx()` inside the tap,
+  which rebuilds a closed or stale context and resumes any non-running one. A
+  `currentTime` probe on return to foreground catches a context that claims
+  `running` with a frozen clock. Verified against a mock WebKit context across
+  suspended / interrupted / closed / frozen: the old code went silent in three
+  of the four, the new code plays in all four. **Not yet verified on a device.**
+
 ### Sep 14 2026: EXPORT works on the native app
 - [x] **`<a download>` is inert in iOS WKWebView.** The dashboard EXPORT built a
   Blob and clicked a synthetic anchor with `download`; inside the Capacitor app
@@ -13,7 +47,8 @@
 - [x] **Native EXPORT copies to the clipboard** (`Dashboard.handleExport`,
   gated on `Capacitor.isNativePlatform()`). Confirms "Copied N sessions to the
   clipboard."; says so plainly when the clipboard is missing or the write
-  throws. Web download path unchanged. No new dependencies (no
+  throws. Web keeps the file download and now also confirms on the status line
+  ("Downloading N sessions as pump-backup-DATE.json"). No new dependencies (no
   `@capacitor/share` / `@capacitor/filesystem`).
 - [x] **Local session count** shown under EXPORT / IMPORT, to compare against
   the Supabase `sessions` table. Local history and that table disagree; the size

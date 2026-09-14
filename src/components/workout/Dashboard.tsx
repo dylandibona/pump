@@ -64,10 +64,9 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
     }
   };
 
-  // Status line for the native EXPORT only. WKWebView gives no download
-  // feedback of its own, so the clipboard result is spelled out there and a
-  // failure never looks like success. The web path relies on the browser's own
-  // download UI and deliberately has no status line of its own.
+  // Status line for EXPORT, on both paths. On native the clipboard result is
+  // spelled out so a failure never looks like success. On web the page can't
+  // see whether the browser saved the file, so it says "Downloading".
   const [exportStatus, setExportStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const exportStatusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (exportStatusTimer.current) clearTimeout(exportStatusTimer.current); }, []);
@@ -81,14 +80,15 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
 
   const handleExport = async () => {
     const json = exportData();
+    // Every stored session, the same set the JSON carries (content-free ones
+    // included, since EXPORT is a full backup).
+    const count = stats.storedSessions;
+    const noun = `session${count === 1 ? '' : 's'}`;
 
     // iOS WKWebView ignores <a download>, so inside the Capacitor app the
     // download below is a silent no-op. Native copies the JSON to the
     // clipboard instead, which WKWebView does support.
     if (Capacitor.isNativePlatform()) {
-      let count = 0;
-      try { count = (JSON.parse(json) as { sessions?: unknown[] }).sessions?.length ?? 0; } catch { /* count stays 0 */ }
-      const noun = `session${count === 1 ? '' : 's'}`;
       if (!navigator.clipboard?.writeText) {
         showExportStatus(false, `Clipboard isn't available here. Nothing was copied.`);
         return;
@@ -108,9 +108,11 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pump-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = `pump-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(url);
+    showExportStatus(true, `Downloading ${count} ${noun} as ${filename}.`);
   };
 
   const formatDate = (dateStr: string): string => {
@@ -480,7 +482,7 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
               (local and Supabase can disagree). Same source as the export:
               every session in the local store. */}
           <p className="col-span-2 text-[11px] tracking-wider uppercase text-muted-foreground tabular-nums text-center">
-            {stats.totalSessions} session{stats.totalSessions === 1 ? '' : 's'} on this device
+            {stats.storedSessions} session{stats.storedSessions === 1 ? '' : 's'} on this device
           </p>
           {/* Always mounted so screen readers announce the text change; sr-only
               while empty so it doesn't add a grid row. */}

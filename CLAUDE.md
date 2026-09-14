@@ -49,10 +49,10 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   native copies the JSON to the clipboard (`navigator.clipboard.writeText`)
   and confirms "Copied N sessions", or says plainly when the clipboard is
   unavailable or the write throws. `<a download>` is inert in iOS WKWebView, so
-  the download path silently did nothing inside the Capacitor app. Only the
-  native path carries a status line, by design: WKWebView gives no download
-  feedback of its own, while the web path relies on the browser's download UI
-  and a second confirmation on top of it would be noise.
+  the download path silently did nothing inside the Capacitor app. Both paths
+  confirm on the dashboard status line: native with the clipboard result, web
+  with "Downloading N sessions as pump-backup-DATE.json" (worded as
+  "Downloading" because the page can't see whether the browser saved the file).
   `getWorkoutData()` has a module-level `_dataCache` so the JSON.parse +
   normalize pass only runs once per write cycle (invalidated by `saveWorkoutData`).
   Bodyweight PRs (`weight=0, e1rm=0`) are guarded with `typeof !== 'number'`
@@ -60,6 +60,18 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   `sessionVolume(session)` is the one volume formula (working sets of a gym
   session), shared by `getWorkoutStats` (dashboard Lbs Moved) and the volume
   milestones so the two numbers can never disagree.
+  **What counts as a workout: `hasLoggedData(session)`.** True when the session
+  has at least one exercise with a logged set (planned placeholders excluded),
+  at least one cardio entry, or at least one logged interval. It is the one
+  definition, shared by session finalization and by every workout count:
+  `getWorkoutStats` totals (`totalSessions` / `gymSessions` / `cardioSessions`),
+  `getRecentSessions` (dashboard recent rows + Last Session card), the
+  `WorkoutHistory` list, banner, and month groups, and the milestone session
+  counts (`summarizeHistory`). Content-free sessions stay in localStorage and
+  Supabase untouched; they're only left out of counts and lists. They
+  contribute zero volume, so `sessionVolume` totals are unaffected.
+  `getWorkoutStats().storedSessions` is the raw count of every stored session
+  (the set EXPORT carries), used only by the dashboard backup row.
 - `src/lib/utils.ts` — pure helpers including `parseSessionDate` (avoids the
   UTC-rolling bug on YYYY-MM-DD strings) and **`sessionLabel(s, plan)`** — the
   one canonical display name for a session (prefers plan-session name via
@@ -80,14 +92,21 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   (`/set-complete.mp3` via `SAMPLE_SOUNDS`); `timerDone` is a synthesized tone
   (`playTone` / `TONES`). Sample types decode to an `AudioBuffer`; tone types
   synthesize — the synth also stands in as a silent-safe fallback.
-  **Background lifecycle:** iOS suspends or closes the AudioContext when the
-  app is backgrounded. A one-time `visibilitychange` listener (installed the
-  first time `getCtx()` creates a context) handles return to foreground: a
-  `closed` context is dropped (plus `bufferCache` / `pendingLoads`, since
-  buffers are bound to their context) so the next cue builds a fresh one; a
-  `suspended` or WebKit `interrupted` context gets `resume()` followed by a
-  silent one-frame buffer to reopen iOS output. Additive to the gesture-backed
-  `resume()` calls in `playSound`. Web-event only, no Capacitor dependency.
+  **Background lifecycle:** iOS suspends, interrupts, or closes the
+  AudioContext when the app is backgrounded, and can also leave it reporting
+  `running` with a frozen clock and no output. Every cue gets its context from
+  **`readyCtx()`**, which runs inside the tap handler (so it counts as the
+  gesture iOS needs): a `closed` or stale context is discarded
+  (`discardContext`, which also clears `bufferCache` / `pendingLoads`) and
+  rebuilt; any non-`running` state (`suspended` or WebKit `interrupted`) gets
+  `resume()` plus a silent one-frame buffer to reopen output. The old code
+  resumed only `suspended`, so after backgrounding every cue played into an
+  `interrupted` or closed context and stayed silent. A one-time
+  `visibilitychange` listener also acts on return to foreground (resume,
+  discard if closed) and runs **`probeOutput`**: if a `running` context's
+  `currentTime` hasn't advanced 300ms later, it's marked stale and the next
+  tap rebuilds it. `loadBuffer` won't cache a buffer decoded by a context that
+  was replaced mid-load. Web-event only, no Capacitor dependency.
   **Moment sounds (Pass 3):** `momentMilestone` (`/moment-milestone.mp3`) and
   `momentRare` (`/moment-rare.mp3`) are sampled entries in `SAMPLE_SOUNDS`
   (preloaded at Finish when moments are queued). `playSampleSound(path)` plays
@@ -216,12 +235,14 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   / Interval time tiles for an intervals-only session, and adds an
   "N intervals · m:ss" caption under the usual tiles when intervals sit
   alongside lifting or cardio. **Backup row (EXPORT / IMPORT):** under the
-  buttons, "N sessions on this device" shows the local session count (every
-  session in the local store, the same set EXPORT carries), so local can be
-  checked against Supabase at a glance. EXPORT downloads a file on web and
-  copies to the clipboard on native. The status line is native-only (success
-  fades after 4s, errors stay until the next tap); on web the browser's own
-  download UI is the confirmation.
+  buttons, "N sessions on this device" shows `stats.storedSessions` (every
+  session in the local store, content-free ones included, the same set EXPORT
+  carries), so local can be checked against Supabase at a glance. It can be
+  higher than the WORKOUTS tile, which counts only sessions with content.
+  EXPORT downloads a file on web and copies to the clipboard on native; both
+  report on the status line (success fades after 4s, errors stay until the
+  next tap). Recent rows and the Last Session card skip content-free sessions
+  (`getRecentSessions` filters on `hasLoggedData`).
 - `GymWorkout.tsx` — most complex. Exercises, supersets, bodyweight, inline
   cardio, plan pre-fill. Opens `MomentScreen` with the PR descriptor when
   `newPRs` grows.
@@ -264,8 +285,9 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   `streak-four-weeks`, `session-volume-35k`, `sessions-100`,
   `streak-six-weeks`. Predicates read one history pass (`summarizeHistory`):
   lifetime volume via `storage.sessionVolume` (the same formula as the
-  dashboard's Lbs Moved), completed sessions of any type, best single session,
-  and completed sessions per Monday-start local week (a streak is consecutive
+  dashboard's Lbs Moved), completed sessions of any type that have content
+  (`storage.hasLoggedData`), best single session,
+  and completed sessions with content per Monday-start local week (a streak is consecutive
   weeks with 4+ sessions, ending at the finished session's week).
   `evaluateFinishedSession` runs from `useWorkout.completeSession` right after
   `finalizePRs`, for gym AND cardio sessions, only on a fresh finish (an edit
@@ -338,7 +360,9 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   replaced the old 2-up surface-warm stat cards. Each row's right-side stats add
   "N intervals · m:ss" when intervals were logged, and cardio miles show only
   when the session has cardio entries; the exercise count shows only when the
-  session has exercises.
+  session has exercises. Content-free sessions (`storage.hasLoggedData` false)
+  are hidden from the list, so they're also out of the banner totals and the
+  month groups.
 - `WorkoutTimerBar.tsx` — the **atmospheric cockpit header** (mockup §02):
   a cropped `pump-scene-gym.png` band carrying the session meta (cyan caps,
   e.g. "Push Day · 2 of 6 done"), the up-next exercise in Pacifico, the live

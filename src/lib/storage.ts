@@ -252,9 +252,11 @@ export function getSessionsByDate(date: string): WorkoutSession[] {
   return data.sessions.filter(s => s.date === date);
 }
 
+// Content-free sessions are skipped: they hold nothing to show on a recent row.
 export function getRecentSessions(limit: number = 10): WorkoutSession[] {
   const data = getWorkoutData();
-  return [...data.sessions]
+  return data.sessions
+    .filter(hasLoggedData)
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
     .slice(0, limit);
 }
@@ -263,6 +265,11 @@ export function getRecentSessions(limit: number = 10): WorkoutSession[] {
 // A session has "logged data" if anything real was recorded: a logged set,
 // a cardio entry, or a completed interval. Planned placeholders (isPlanned)
 // and empty rows don't count — an untouched plan preload is not logged data.
+//
+// This is also the one definition of a workout. Every count of workouts (the
+// dashboard stats, the history list and banner, the recent rows, the milestone
+// session counts) reads through it. Content-free sessions stay in storage and
+// in Supabase untouched; they're only left out of counts and lists.
 export function hasLoggedData(session: WorkoutSession): boolean {
   const hasSets = !!session.exercises?.some(ex =>
     ex.sets.some(s => !s.isPlanned && (s.reps > 0 || s.weight > 0 || s.isBodyweight))
@@ -602,9 +609,14 @@ export function sessionVolume(session: WorkoutSession): number {
 export function getWorkoutStats() {
   const data = getWorkoutData();
 
-  const totalSessions = data.sessions.length;
-  const gymSessions = data.sessions.filter(s => s.type === 'gym').length;
-  const cardioSessions = data.sessions.filter(s => s.type === 'cardio').length;
+  // Workout counts only include sessions with content (hasLoggedData).
+  // storedSessions is every session in the local store, the set EXPORT
+  // carries, for the backup row.
+  const workouts = data.sessions.filter(hasLoggedData);
+  const totalSessions = workouts.length;
+  const gymSessions = workouts.filter(s => s.type === 'gym').length;
+  const cardioSessions = workouts.filter(s => s.type === 'cardio').length;
+  const storedSessions = data.sessions.length;
 
   // Calculate total volume (weight x reps) for gym sessions using the
   // canonical working-set predicate — keeps stats consistent with BRIEF,
@@ -628,6 +640,7 @@ export function getWorkoutStats() {
     totalSessions,
     gymSessions,
     cardioSessions,
+    storedSessions,
     totalVolume,
     totalDistance,
     personalRecords: data.personalRecords.length,

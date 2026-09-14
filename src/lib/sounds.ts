@@ -82,23 +82,74 @@ function handleVisibilityChange(): void {
   if (!ctx) return;
 
   if (ctx.state === 'closed') {
-    // A closed context can't be reopened. Drop it so the next getCtx() builds
-    // a fresh one, and drop decoded buffers too: they belong to the old context.
-    audioContext = null;
-    bufferCache.clear();
-    pendingLoads.clear();
+    discardContext();
     return;
   }
 
-  // WebKit also reports a non-standard 'interrupted' state; treat it as suspended.
-  if (ctx.state === 'suspended' || (ctx.state as string) === 'interrupted') {
-    ctx
-      .resume()
-      .then(() => {
-        if (ctx.state === 'running') playSilentUnlock(ctx);
-      })
-      .catch(() => { /* resume refused without a gesture; playSound retries */ });
+  if (ctx.state === 'running') {
+    probeOutput(ctx);
+    return;
   }
+
+  // Suspended, or WebKit's non-standard 'interrupted'. Resume without a gesture
+  // may be refused; the next cue (always from a tap) retries via readyCtx().
+  ctx
+    .resume()
+    .then(() => {
+      if (ctx.state !== 'running') return;
+      playSilentUnlock(ctx);
+      probeOutput(ctx);
+    })
+    .catch(() => { /* refused without a gesture; readyCtx retries on the next tap */ });
+}
+
+// A closed context can't be reopened. Drop it so the next getCtx() builds a
+// fresh one, and drop decoded buffers too: they were decoded by the old context.
+function discardContext(): void {
+  const old = audioContext;
+  audioContext = null;
+  contextStale = false;
+  bufferCache.clear();
+  pendingLoads.clear();
+  if (old && old.state !== 'closed') void old.close().catch(() => { /* ignore */ });
+}
+
+// After an interruption WebKit can report a context as 'running' while its
+// clock is frozen and nothing reaches the speaker. Every cue then plays into a
+// dead pipe. A live context's currentTime always advances, so check it: if it
+// hasn't moved, mark the context stale and the next tap rebuilds it.
+let contextStale = false;
+const PROBE_MS = 300;
+
+function probeOutput(ctx: AudioContext): void {
+  const start = ctx.currentTime;
+  setTimeout(() => {
+    if (audioContext !== ctx || ctx.state !== 'running') return;
+    if (ctx.currentTime <= start) contextStale = true;
+  }, PROBE_MS);
+}
+
+// The context every cue plays through. Called from tap handlers, so creating
+// or resuming here counts as the user gesture iOS needs. Handles each way a
+// context comes back from the background: closed or stale (rebuild),
+// suspended or 'interrupted' (resume and reopen output).
+function readyCtx(): AudioContext | null {
+  let ctx = getCtx();
+  if (!ctx) return null;
+  if (ctx.state === 'closed' || contextStale) {
+    discardContext();
+    ctx = getCtx();
+    if (!ctx) return null;
+  }
+  if (ctx.state !== 'running') {
+    const resuming = ctx;
+    resuming
+      .resume()
+      .then(() => { if (resuming.state === 'running') probeOutput(resuming); })
+      .catch(() => { /* still refused; the next tap retries */ });
+    playSilentUnlock(resuming);
+  }
+  return ctx;
 }
 
 // iOS won't reliably reopen output from resume() alone; a started source is
@@ -131,7 +182,9 @@ async function loadBuffer(src: string): Promise<AudioBuffer | null> {
       const response = await fetch(src);
       const arrayBuffer = await response.arrayBuffer();
       const buffer = await ctx.decodeAudioData(arrayBuffer);
-      bufferCache.set(src, buffer);
+      // The context may have been rebuilt mid-load; don't repopulate the new
+      // context's cache with a buffer from the old one.
+      if (audioContext === ctx) bufferCache.set(src, buffer);
       return buffer;
     } catch {
       return null;
@@ -176,27 +229,21 @@ export function preloadSound(type: SoundType): void {
 export function playSound(type: SoundType, volume: number = 0.5): void {
   if (typeof window === 'undefined') return;
   const src = SAMPLE_SOUNDS[type];
-  const ctx = getCtx();
+  // playSound is always invoked from a tap handler, so readyCtx's resume or
+  // rebuild is gesture-backed. It used to resume only 'suspended', which left
+  // an 'interrupted' or closed context (the usual state after the app was
+  // backgrounded) silent for the rest of the session.
+  const ctx = readyCtx();
 
   // No sample mapped → synthesize the tone (set-complete / timer-done).
   if (!src) {
-    if (ctx) {
-      if (ctx.state === 'suspended') void ctx.resume();
-      playTone(ctx, TONES[type as 'setComplete' | 'timerDone'], volume);
-    }
+    if (ctx) playTone(ctx, TONES[type as 'setComplete' | 'timerDone'], volume);
     return;
   }
 
   if (!ctx) {
     playFallback(src, volume);
     return;
-  }
-
-  // iOS: user gesture needed to start the context. playSound is always
-  // invoked from a tap handler, so a resume here is the gesture-backed
-  // unlock — safe and silently no-ops if already running.
-  if (ctx.state === 'suspended') {
-    void ctx.resume();
   }
 
   const buffer = bufferCache.get(src);
@@ -225,12 +272,11 @@ export function playSound(type: SoundType, volume: number = 0.5): void {
  */
 export function playSampleSound(src: string, volume: number = 0.6): void {
   if (typeof window === 'undefined') return;
-  const ctx = getCtx();
+  const ctx = readyCtx();
   if (!ctx) {
     playFallback(src, volume);
     return;
   }
-  if (ctx.state === 'suspended') void ctx.resume();
   const buffer = bufferCache.get(src);
   if (buffer) {
     playBuffer(ctx, buffer, volume);
