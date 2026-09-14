@@ -4,6 +4,23 @@
 
 ## Completed
 
+### Sep 14 2026: EXPORT works on the native app
+- [x] **`<a download>` is inert in iOS WKWebView.** The dashboard EXPORT built a
+  Blob and clicked a synthetic anchor with `download`; inside the Capacitor app
+  that does nothing and reports nothing, so there was no way to get local data
+  off the device. It works in a browser, which is why it went unnoticed. Do not
+  rebuild a native file export on `<a download>`.
+- [x] **Native EXPORT copies to the clipboard** (`Dashboard.handleExport`,
+  gated on `Capacitor.isNativePlatform()`). Confirms "Copied N sessions to the
+  clipboard."; says so plainly when the clipboard is missing or the write
+  throws. Web download path unchanged. No new dependencies (no
+  `@capacitor/share` / `@capacitor/filesystem`).
+- [x] **Local session count** shown under EXPORT / IMPORT, to compare against
+  the Supabase `sessions` table. Local history and that table disagree; the size
+  of the gap and its cause are both unverified. The native export exists partly
+  so the local side can be pulled off the device and reconciled against the
+  table to find out.
+
 ### Sep 14 2026: Pass 3 milestone moments
 - [x] **MomentScreen** (`MomentScreen.tsx`, replaces `PRMomentScreen.tsx`). One
   descriptor-driven V3 screen for PRs, milestones, and planted moments. The PR

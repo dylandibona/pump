@@ -43,7 +43,16 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   outside 90-110% of `plannedWeight`. `exportData()` / `importMergeData()`
   back the dashboard EXPORT / IMPORT buttons — import unions a backup into local
   via `mergeEnvelopes` (safe, full fidelity), the cross-device restore path since
-  localStorage is per-container (Safari vs installed PWA).
+  localStorage is per-container (Safari vs installed PWA). EXPORT branches on
+  `Capacitor.isNativePlatform()` (in `Dashboard.handleExport`; `exportData()`
+  itself is unchanged): web keeps the Blob + `<a download>` file download;
+  native copies the JSON to the clipboard (`navigator.clipboard.writeText`)
+  and confirms "Copied N sessions", or says plainly when the clipboard is
+  unavailable or the write throws. `<a download>` is inert in iOS WKWebView, so
+  the download path silently did nothing inside the Capacitor app. Only the
+  native path carries a status line, by design: WKWebView gives no download
+  feedback of its own, while the web path relies on the browser's download UI
+  and a second confirmation on top of it would be noise.
   `getWorkoutData()` has a module-level `_dataCache` so the JSON.parse +
   normalize pass only runs once per write cycle (invalidated by `saveWorkoutData`).
   Bodyweight PRs (`weight=0, e1rm=0`) are guarded with `typeof !== 'number'`
@@ -206,7 +215,13 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   entries, plus "N intervals · m:ss"). `LastSessionCard` shows Time / Intervals
   / Interval time tiles for an intervals-only session, and adds an
   "N intervals · m:ss" caption under the usual tiles when intervals sit
-  alongside lifting or cardio.
+  alongside lifting or cardio. **Backup row (EXPORT / IMPORT):** under the
+  buttons, "N sessions on this device" shows the local session count (every
+  session in the local store, the same set EXPORT carries), so local can be
+  checked against Supabase at a glance. EXPORT downloads a file on web and
+  copies to the clipboard on native. The status line is native-only (success
+  fades after 4s, errors stay until the next tap); on web the browser's own
+  download UI is the confirmation.
 - `GymWorkout.tsx` — most complex. Exercises, supersets, bodyweight, inline
   cardio, plan pre-fill. Opens `MomentScreen` with the PR descriptor when
   `newPRs` grows.

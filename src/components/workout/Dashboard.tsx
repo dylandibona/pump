@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Dumbbell, Activity, Download, Upload, ClipboardList, ChevronRight, Heart } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { Button } from '@/components/ui/button';
 import { getRecentSessions, getWorkoutStats, exportData, importMergeData, isWorkingSet } from '@/lib/storage';
 import { WorkoutSession, TrainerPlan } from '@/lib/types';
@@ -63,8 +64,46 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
     }
   };
 
-  const handleExport = () => {
+  // Status line for the native EXPORT only. WKWebView gives no download
+  // feedback of its own, so the clipboard result is spelled out there and a
+  // failure never looks like success. The web path relies on the browser's own
+  // download UI and deliberately has no status line of its own.
+  const [exportStatus, setExportStatus] = useState<{ ok: boolean; text: string } | null>(null);
+  const exportStatusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (exportStatusTimer.current) clearTimeout(exportStatusTimer.current); }, []);
+
+  const showExportStatus = (ok: boolean, text: string) => {
+    if (exportStatusTimer.current) clearTimeout(exportStatusTimer.current);
+    setExportStatus({ ok, text });
+    // Success fades on its own; an error stays until the next tap.
+    if (ok) exportStatusTimer.current = setTimeout(() => setExportStatus(null), 4000);
+  };
+
+  const handleExport = async () => {
     const json = exportData();
+
+    // iOS WKWebView ignores <a download>, so inside the Capacitor app the
+    // download below is a silent no-op. Native copies the JSON to the
+    // clipboard instead, which WKWebView does support.
+    if (Capacitor.isNativePlatform()) {
+      let count = 0;
+      try { count = (JSON.parse(json) as { sessions?: unknown[] }).sessions?.length ?? 0; } catch { /* count stays 0 */ }
+      const noun = `session${count === 1 ? '' : 's'}`;
+      if (!navigator.clipboard?.writeText) {
+        showExportStatus(false, `Clipboard isn't available here. Nothing was copied.`);
+        return;
+      }
+      try {
+        // Called before any other await so the tap still counts as the
+        // user gesture the clipboard requires.
+        await navigator.clipboard.writeText(json);
+        showExportStatus(true, `Copied ${count} ${noun} to the clipboard.`);
+      } catch {
+        showExportStatus(false, `Couldn't copy to the clipboard. Nothing was copied.`);
+      }
+      return;
+    }
+
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -437,6 +476,24 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
             onChange={handleImportFile}
             className="hidden"
           />
+          {/* Local count, so what EXPORT carries can be checked at a glance
+              (local and Supabase can disagree). Same source as the export:
+              every session in the local store. */}
+          <p className="col-span-2 text-[11px] tracking-wider uppercase text-muted-foreground tabular-nums text-center">
+            {stats.totalSessions} session{stats.totalSessions === 1 ? '' : 's'} on this device
+          </p>
+          {/* Always mounted so screen readers announce the text change; sr-only
+              while empty so it doesn't add a grid row. */}
+          <p
+            role="status"
+            className={
+              exportStatus
+                ? `col-span-2 text-xs text-center ${exportStatus.ok ? 'text-muted-foreground' : 'text-destructive'}`
+                : 'sr-only'
+            }
+          >
+            {exportStatus?.text}
+          </p>
         </motion.div>
       </div>
 
