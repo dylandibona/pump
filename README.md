@@ -59,6 +59,9 @@ for the full system.
 - Workout history (calm month-grouped list; beach-scene header with topline
   totals); "Last Session" recap card on the dashboard
 - Local-first: all data in localStorage; Supabase is the cloud layer
+- Backup: EXPORT downloads a JSON file on web and copies it to the clipboard in
+  the native app (iOS WKWebView ignores `<a download>`); IMPORT merges a backup
+  into local history. The local session count sits under the two buttons
 - **Sign-in is a 6-digit email code** (code-only OTP — PWA/native correct; no
   magic link)
 - Launch splash (branded ~1.2s beat); installable PWA + native iOS app
