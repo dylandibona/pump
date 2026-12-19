@@ -4,8 +4,8 @@ Mobile-first workout tracker. Ships as a **PWA** (pump.dylandibona.com) **and a
 native iOS app** (Capacitor) from the same static-export build.
 
 Part of the **PUMP OS** — a training system where a Claude Health Project acts
-as a remote trainer and this app acts as the gym executor. See `../trainer-os/`
-for the full system.
+as a remote trainer and this app acts as the gym executor. The trainer side
+lives in the DD Health Claude Project and the DD Health Supabase database.
 
 ---
 
@@ -155,4 +155,3 @@ src/
 | `bugs-june12.md` | Bug log (resolved + open known issues) |
 | `AGENTS.md` | Next.js version note for agents writing code |
 | `_archive/` | Historical docs — v1 design system, retrowave assets, old audits/specs, the Supabase cutover spec — see `_archive/README.md` |
-| `../trainer-os/` | PUMP OS system docs — trainer setup, formats, user guide |

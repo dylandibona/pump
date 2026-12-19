@@ -6,7 +6,9 @@
 A mobile-first PWA workout tracker for Dylan's personal use, deployed at
 **pump.dylandibona.com**. It is one half of the **PUMP OS** — a training system
 where a Claude Health Project acts as a remote trainer and this app acts as the
-gym executor. See `../trainer-os/README.md` for the full system spec.
+gym executor. The trainer side lives in the DD Health Claude Project (its
+instructions define coach behavior) and the DD Health Supabase database (all
+data). The old `trainer-os/` docs were retired and moved out of this repo.
 
 ## Architecture in one line
 Next.js 16 App Router **static export** (`output: 'export'` → `out/`),
@@ -667,6 +669,8 @@ docs matching reality:
 - Move shipped specs / superseded docs to **`_archive/`** with a one-line
   entry in `_archive/README.md`. Don't let stale docs sit in the root.
 
-## Trainer OS docs
-All system documentation lives in `../trainer-os/`. Don't duplicate that
+## Trainer side (not in this repo)
+Coach behavior lives in the DD Health Claude Project instructions; all health
+and training data lives in the DD Health Supabase database. Personal health
+files never go in this repo (git history is permanent). Don't duplicate trainer
 context here.
