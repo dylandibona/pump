@@ -639,8 +639,21 @@ static export, so it can talk to the COROS heart-rate strap over Bluetooth
 (impossible in an iOS PWA — no Web Bluetooth). The native app is the web app +
 native plugins; no rewrite.
 - `capacitor.config.ts` — `appId: com.dylandibona.pump`, `appName: PUMP`,
-  `webDir: 'out'`. Capacitor 8 (uses Swift Package Manager for plugins, no
-  CocoaPods).
+  `webDir: 'out'`. Capacitor 8 (8.7.1; uses Swift Package Manager for
+  plugins, no CocoaPods).
+- **UIScene lifecycle (REQUIRED — Dec 2026).** Xcode 27's SDK makes the
+  scene-based lifecycle mandatory: without it, iOS 26+ devices kill the app
+  the instant it launches, with a clean exit-0 and NO crash log (Simulator
+  does not enforce it — builds 8/9 died this way on device while passing in
+  the Simulator). The migration (per the Capacitor 8.5 update guide) lives
+  in: `ios/App/App/SceneDelegate.swift` (creates the window +
+  `CAPBridgeViewController` in code, forwards to `SceneDelegateProxy`),
+  the `UIApplicationSceneManifest` block in `Info.plist`
+  (`UIMainStoryboardFile` removed; never add `UISceneStoryboardFile` — it
+  spawns a second web app), and `configurationForConnecting` in
+  `AppDelegate.swift` (role-checked to `.windowApplication` so an external
+  display mirrors instead of booting a second instance). Do not revert any
+  of these pieces.
 - `ios/` — the generated Xcode project (committed; build artifacts + the synced
   `App/App/public` web assets are gitignored via `ios/.gitignore`).
 - **Dev workflow:** `npm run build` (→ `out/`) → `npx cap sync ios` (copies
