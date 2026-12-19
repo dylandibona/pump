@@ -4,6 +4,35 @@
 
 ## Completed
 
+### Dec 19 2026 (review pass): dedicated design + code review of the refresh
+- [x] **Design/interaction review (passed).** Gym cockpit scrim lightened to
+  40/50/78 over the new deep-shadow scene (was a dark smudge); every scene now
+  renders through `SceneImage` (CardioSceneHeader, SessionSummary,
+  WorkoutTimerBar consolidated); MomentScreen got the brief's C5 backdrop
+  entrance (1.12→1 scale, 1.2s, reduced-motion = fade) plus
+  draggable/select guards; AuthGate splash breathing loop is now
+  reduced-motion gated and the false "Prefer a link?" sign-in copy removed
+  (the email is OTP-only by design). Hero wordmark kept at 58% (bold on
+  purpose; 52-54% if more air wanted). Wordmark PNG resized 1100→720px
+  (676KB→316KB, under budget).
+- [x] **Code review (passed).** Dead `TONES.setComplete` synth recipe removed
+  (unreachable once the sample mapped); stale comments fixed; CardioWorkout
+  now preloads `workoutComplete` on mount (closes a flaky-network race where
+  the Finish motif could fire late). Verified clean: no references to deleted
+  assets anywhere (manifest, layout, iOS plist included), start/finish cues
+  can't fire on edit paths, sweep can't race the Back auto-finish, no new
+  lint/tsc findings.
+- [x] **Sound-semantics fixes from review:** interval-flow completion no
+  longer detonates the PR explosion — new `intervalComplete` cue, a 4-take
+  metal-riff pool (the benched riffs found their home); cockpit rest-timer
+  end now plays the soft synth `timerDone` instead of the set-banked chord.
+- [ ] (deferred) SessionSummary PR-card legacy `animate-shimmer` is
+  background-position-animated (paint-bound); swap for a transform sweep in
+  the premium interaction pass.
+- [ ] (deferred) GymWorkout set rows are keyed by index, so deleting a middle
+  set exit-animates the last row (transient visual only; final state
+  correct). Real fix needs stable per-set ids on `SetEntry`.
+
 ### Dec 19 2026 (later): Refresh asset integration (imagery + sound pass)
 - [x] **New scene family wired in** (13 ChatGPT generations + round 2
   portraits, one prompt family, compressed to JPEG ≤ 320KB each). Scenes are

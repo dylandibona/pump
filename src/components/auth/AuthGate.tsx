@@ -3,14 +3,14 @@
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import type { Session } from '@supabase/supabase-js';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 
 // AuthGate wraps the whole app. PUMP is single-user health data: the Supabase
 // publishable key is public, so RLS + an authenticated session are the only
-// things protecting it. Magic-link sign-in; the session persists to
-// localStorage (supabase-js default) so this is a one-time login that
-// auto-restores on every subsequent launch.
+// things protecting it. Code-only email sign-in (no magic link); the session
+// persists to localStorage (supabase-js default) so this is a one-time login
+// that auto-restores on every subsequent launch.
 //
 // If Supabase env vars are absent (e.g. a build where they were never set), we
 // fall through to the app ungated rather than brick it.
@@ -74,15 +74,18 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 // Brief loading state. Uses the same dark scene as SignIn so the transition
 // into the form is seamless (no flash of light-theme bg).
 function Splash() {
+  // The breathing loop is ambient motion, so it honors prefers-reduced-motion
+  // (DESIGN_REFRESH.md guardrail 5): the wordmark simply fades in and holds.
+  const still = !!useReducedMotion();
   return (
     <div className="min-h-screen relative overflow-hidden" style={{ background: '#0A0020' }}>
       <Image src="/pump-scene-empty.jpg" alt="" fill className="object-cover opacity-90" priority />
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.25) 0%, rgba(10,0,32,0.0) 50%, rgba(10,0,32,0.55) 100%)' }} />
       <div className="absolute inset-0 flex items-center justify-center px-6">
         <motion.div
-          initial={{ opacity: 0.5, scale: 0.98 }}
-          animate={{ opacity: [0.6, 1, 0.6], scale: [0.98, 1, 0.98] }}
-          transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+          initial={{ opacity: 0.5, scale: still ? 1 : 0.98 }}
+          animate={still ? { opacity: 1, scale: 1 } : { opacity: [0.6, 1, 0.6], scale: [0.98, 1, 0.98] }}
+          transition={still ? { duration: 0.4 } : { duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
           style={{ filter: 'drop-shadow(0 8px 28px rgba(255,0,128,0.5)) drop-shadow(0 0 18px rgba(0,255,238,0.2))' }}
         >
           <Image src="/letspump3-transparent.png" alt="Let's Pump!" width={1200} height={800} priority className="w-[78vw] max-w-[480px] h-auto" />
@@ -306,12 +309,6 @@ function SignIn() {
                   </button>
                 </div>
 
-                <p
-                  className="text-[10px] tracking-[0.15em] uppercase font-semibold text-center mt-4"
-                  style={{ color: 'rgba(255,255,255,0.5)' }}
-                >
-                  Prefer a link? The same email has one too.
-                </p>
               </form>
             ) : (
               <form onSubmit={handleSend}>

@@ -164,7 +164,9 @@ The earlier `.png` backdrops for these moments are deleted. Use the paths above.
 - `/workout-start.mp3` + `/workout-start-rev1..3.mp3` — session-start pool
   (random per fire): synthwave sting or a 1987-turbo engine rev.
 - `/workout-finish.mp3` — 5s synthwave victory motif on Finish.
-- Bench takes (guitar riffs, spare explosion) in `assets/12-19-26/sounds/`.
+- `/interval-complete-1..4.mp3` — metal-riff pool (random per fire) when all
+  interval rounds are done; the rest-timer end stays the soft synth tone.
+- Bench takes (spare explosion) in `assets/12-19-26/sounds/`.
 
 ---
 

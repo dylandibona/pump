@@ -56,8 +56,17 @@ export function MomentScreen({ moment, onDismiss }: MomentScreenProps) {
       role="button"
       aria-label={dismissLabel}
     >
-      {/* Backdrop fills the viewport; its dark center frames the text. */}
-      <Image src={backdrop} alt="" fill priority className="object-cover" />
+      {/* Backdrop fills the viewport; its dark center frames the text.
+          Entrance: a single settle from 1.12 → 1 over 1.2s (refresh brief C5,
+          transform-only), then still. Reduced motion: plain fade, no scale. */}
+      <motion.div
+        className="absolute inset-0"
+        initial={still ? undefined : { scale: 1.12 }}
+        animate={still ? undefined : { scale: 1 }}
+        transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <Image src={backdrop} alt="" fill priority draggable={false} className="object-cover select-none" />
+      </motion.div>
 
       <div
         className="absolute inset-0 flex flex-col items-center justify-center text-center px-8"

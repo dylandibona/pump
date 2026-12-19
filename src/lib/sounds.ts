@@ -13,7 +13,8 @@ type SoundType =
   | 'momentMilestone'
   | 'momentRare'
   | 'workoutStart'
-  | 'workoutComplete';
+  | 'workoutComplete'
+  | 'intervalComplete';
 
 // Sampled (file-backed) sounds. A cue may map to a POOL of takes — playSound
 // picks one at random each fire so repeated cues don't go stale (the Dec 2026
@@ -39,6 +40,15 @@ const SAMPLE_SOUNDS: Partial<Record<SoundType, string | string[]>> = {
     '/workout-start-rev3.mp3',
   ],
   workoutComplete: '/workout-finish.mp3',
+  // All interval rounds done — a two-bar metal riff, random take per fire.
+  // Dedicated cue so the PR explosion stays PR-only and the Finish motif
+  // isn't doubled when the session is finished right after.
+  intervalComplete: [
+    '/interval-complete-1.mp3',
+    '/interval-complete-2.mp3',
+    '/interval-complete-3.mp3',
+    '/interval-complete-4.mp3',
+  ],
 };
 
 // Resolve a cue to one concrete sample path (random pick from a pool).
@@ -48,13 +58,13 @@ function samplePath(type: SoundType): string | undefined {
   return entry;
 }
 
-// Synth recipes for the non-PR cues — short, bright, Miami-neon. Two detuned
-// voices through a lowpass with a fast pluck envelope reads as "80s synth"
-// without an audio asset. Placeholder until a generated sample is dropped in.
+// Synth recipes for cues with no sample mapped — short, bright, Miami-neon.
+// Two detuned voices through a lowpass with a fast pluck envelope reads as
+// "80s synth" without an audio asset. Only timerDone remains synthesized;
+// setComplete moved to a sample in the Dec 2026 pack (its old recipe was
+// unreachable once the sample was mapped, so it was removed).
 type ToneRecipe = { freqs: number[]; glideTo?: number; duration: number; type: OscillatorType };
-const TONES: Record<'setComplete' | 'timerDone', ToneRecipe> = {
-  // Confident rising major-third stab — "set banked".
-  setComplete: { freqs: [587.33, 739.99], glideTo: 880, duration: 0.34, type: 'sawtooth' },
+const TONES: Partial<Record<SoundType, ToneRecipe>> = {
   // Gentler two-note "time's up" — softer than a set so the rest timer
   // doesn't feel as loud as logging work.
   timerDone: { freqs: [659.25], glideTo: 987.77, duration: 0.5, type: 'triangle' },
@@ -245,8 +255,8 @@ export function preloadSound(type: SoundType): void {
 
 /**
  * Play a sound effect using Web Audio so it mixes with background audio.
- * Sampled types (currently just the PR explosion) play their decoded buffer;
- * everything else plays a synthesized tone so the explosion stays PR-only.
+ * Sampled types play their decoded buffer (pools pick a random take per
+ * fire); types with no sample mapped play a synthesized tone.
  * @param volume 0..1 — default 0.5
  */
 export function playSound(type: SoundType, volume: number = 0.5): void {
@@ -258,9 +268,9 @@ export function playSound(type: SoundType, volume: number = 0.5): void {
   // backgrounded) silent for the rest of the session.
   const ctx = readyCtx();
 
-  // No sample mapped → synthesize the tone (set-complete / timer-done).
+  // No sample mapped → synthesize the tone (currently only timer-done).
   if (!src) {
-    const recipe = TONES[type as 'setComplete' | 'timerDone'];
+    const recipe = TONES[type];
     if (ctx && recipe) playTone(ctx, recipe, volume);
     return;
   }
@@ -276,13 +286,11 @@ export function playSound(type: SoundType, volume: number = 0.5): void {
     return;
   }
 
-  // Not decoded yet — kick off the load and play once ready. The first
-  // invocation may drop if the fetch is still in flight; subsequent calls
-  // will use the cached buffer.
+  // Not decoded yet — kick off the load and play once it resolves. A slow
+  // fetch means the cue fires late (or not at all on failure); subsequent
+  // calls hit the cached buffer. Preloading at mount keeps this path rare.
   void loadBuffer(src).then(buf => {
     if (!buf || !audioContext) return;
-    // Only play if the buffer resolved quickly (<2s). Otherwise the
-    // originating gesture is stale and firing now would feel disconnected.
     playBuffer(audioContext, buf, volume);
   });
 }
@@ -400,5 +408,11 @@ export function playWorkoutStartFeedback(): void {
 /** Session finish cue — the 5s victory motif. */
 export function playWorkoutCompleteFeedback(): void {
   playSound('workoutComplete', 0.5);
+  vibrate([80, 40, 80]);
+}
+
+/** All interval rounds done — metal riff (random take), lighter than a PR. */
+export function playIntervalCompleteFeedback(): void {
+  playSound('intervalComplete', 0.5);
   vibrate([80, 40, 80]);
 }

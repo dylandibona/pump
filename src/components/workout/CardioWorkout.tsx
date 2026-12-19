@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Activity, Bike, Waves, Ship, Dumbbell, Footprints, Plus, X, Pencil, Zap, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useWorkout } from '@/hooks/useWorkout';
 import { getSession } from '@/lib/storage';
+import { preloadSound } from '@/lib/sounds';
 import { CardioActivity, CardioEntry, PlanSession, PlanIntervalSpec } from '@/lib/types';
 import { planSlotKind, isStrengthSlot, formatIntervalSpec } from '@/lib/utils';
 import { IntervalFlow } from './IntervalFlow';
@@ -79,6 +80,13 @@ export function CardioWorkout({ sessionId, planSession, onComplete }: CardioWork
     completeSession,
     getSessionStats,
   } = useWorkout({ sessionId });
+
+  // Warm the finish cue at session start (same parity as GymWorkout) — a
+  // retry if the page-level preload's fetch failed, so the Finish tap plays
+  // from cache instead of racing the network.
+  useEffect(() => {
+    preloadSound('workoutComplete');
+  }, []);
 
   // Open on an empty session (logging is the only thing to do); start collapsed
   // when entries already exist, matching the post-add state. Read from storage

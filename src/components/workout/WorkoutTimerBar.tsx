@@ -12,7 +12,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
-import { playSetCompleteFeedback } from '@/lib/sounds';
+import { SceneImage } from '@/components/ui/scene-image';
+import { playSound, vibrate } from '@/lib/sounds';
 
 const REST_PRESETS: { label: string; seconds: number }[] = [
   { label: "30s", seconds: 30 },
@@ -73,7 +74,10 @@ export function WorkoutTimerBar({ startTime, metaLabel, exerciseName, intervalBa
   useEffect(() => {
     if (restRemaining === 0 && restSeconds != null && !restFiredRef.current) {
       restFiredRef.current = true;
-      playSetCompleteFeedback();
+      // Rest ending is softer than logging work: the synthesized timer tone,
+      // not the set-banked power chord (which this used to share).
+      playSound('timerDone', 0.5);
+      vibrate(50);
     }
   }, [restRemaining, restSeconds]);
 
@@ -100,13 +104,16 @@ export function WorkoutTimerBar({ startTime, metaLabel, exerciseName, intervalBa
       animate={{ y: 0, opacity: 1 }}
       transition={{ type: 'spring', stiffness: 320, damping: 30 }}
     >
-      {/* Scene backdrop — gym scene cropped to a dark band. Plain img matches
-          the dashboard hero pattern (no next/image layout constraints). */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/pump-scene-gym.jpg" alt="" className="absolute inset-0 w-full h-full object-cover select-none" draggable={false} />
+      {/* Scene backdrop — gym scene cropped to a dark band, via the one scene
+          primitive. No kenBurns: the sticky cockpit stays motionless while a
+          rest countdown re-renders at 1Hz (DESIGN_REFRESH.md jank rule). */}
+      <SceneImage src="/pump-scene-gym.jpg" />
+      {/* The 2027 gym scene has a deep-shadow upper-left text zone, so the
+          scrim drops from the old 62–88% (which smudged the scene) to 40–78%,
+          per the refresh brief. Bottom stays darkest for the preset chips. */}
       <div
         className="absolute inset-0"
-        style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.62) 0%, rgba(10,0,32,0.72) 55%, rgba(10,0,32,0.88) 100%)' }}
+        style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.40) 0%, rgba(10,0,32,0.50) 55%, rgba(10,0,32,0.78) 100%)' }}
       />
 
       <div className="relative max-w-lg mx-auto px-4 pt-3 pb-3">

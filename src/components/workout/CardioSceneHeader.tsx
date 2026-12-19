@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Pencil } from 'lucide-react';
+import { SceneImage } from '@/components/ui/scene-image';
 import { CardioActivity } from '@/lib/types';
 
 const ACTIVITY_LABEL: Record<CardioActivity, string> = {
@@ -92,16 +93,10 @@ export function CardioSceneHeader({
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 300, damping: 30 }}
     >
-      {/* Scene backdrop — neon highway, cropped to the band. Plain <img> to
-          match the dashboard hero / gym cockpit pattern (no next/image
-          layout constraints inside the scroll container). */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/pump-scene-cardio.jpg"
-        alt=""
-        className="absolute inset-0 w-full h-full object-cover select-none"
-        draggable={false}
-      />
+      {/* Scene backdrop — neon highway, cropped to the band, via the one
+          scene primitive. No kenBurns: this header hosts the live totals and
+          sits atop the scroll container; motion budget stays with V3. */}
+      <SceneImage src="/pump-scene-cardio.jpg" />
       {/* Top + bottom darkening so the caps and the timer stay legible over
           the brightest part of the scene. */}
       <div

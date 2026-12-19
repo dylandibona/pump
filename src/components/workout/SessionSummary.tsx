@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, Send, Check, ChevronDown } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { SceneImage } from '@/components/ui/scene-image';
 import { WorkoutSession, ExerciseStatus, ExerciseStatusReason, GymExercise } from '@/lib/types';
 import { getPRs, getPlan, patchSession } from '@/lib/storage';
 import { generateBrief } from '@/lib/brief';
@@ -243,8 +244,7 @@ export function SessionSummary({ session: initialSession, onClose, newPRs = [], 
           animate={{ opacity: 1 }}
           transition={{ duration: 0.5 }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/pump-scene-complete.jpg" alt="" className="absolute inset-0 w-full h-full object-cover select-none" draggable={false} />
+          <SceneImage src="/pump-scene-complete.jpg" />
           <div
             className="absolute inset-0"
             style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.15) 0%, rgba(10,0,32,0.0) 30%, rgba(10,0,32,0.0) 55%, rgba(10,0,32,0.62) 100%)' }}

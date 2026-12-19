@@ -24,7 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { IntervalBlock, IntervalSequence, IntervalStep, CompletedInterval, PlanIntervalSpec } from '@/lib/types';
 import { generateId } from '@/lib/storage';
-import { playSetCompleteFeedback, playPRFeedback, vibrate } from '@/lib/sounds';
+import { playSetCompleteFeedback, playIntervalCompleteFeedback, preloadSound, vibrate } from '@/lib/sounds';
 
 function fmt(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -468,13 +468,18 @@ function IntervalRunner({
     currentStepRef.current = flat[stepIndex];
   }, [stepIndex, flat]);
 
+  // Warm the completion riff so the final-round cue doesn't race the network.
+  useEffect(() => {
+    preloadSound('intervalComplete');
+  }, []);
+
   // Advance helper — hops to next step (or finishes).
   const advance = useRef(() => {});
   advance.current = () => {
     const next = stepIndex + 1;
     if (next >= flat.length) {
-      // Done.
-      playPRFeedback();
+      // Done. Dedicated interval cue — the explosion is PR-only.
+      playIntervalCompleteFeedback();
       onFinish(programmedTotal);
       return;
     }

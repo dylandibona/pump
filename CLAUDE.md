@@ -99,8 +99,12 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
   `page.handleWorkoutComplete` on real finishes only — never on an edit
   re-save). `SAMPLE_SOUNDS` entries may be a **pool** (`string[]`) and
   `playSound` picks a random take per fire; `workoutStart` is a 4-take pool
-  (synthwave sting + three 1987-turbo engine revs). Bench takes (guitar riffs,
-  spare explosion) live in `assets/12-19-26/sounds/`. Sample types decode to
+  (synthwave sting + three 1987-turbo engine revs) and `intervalComplete` is a
+  4-take metal-riff pool fired when all interval rounds finish (replacing the
+  old PR-explosion misfire there — the explosion is PR-only). The cockpit
+  rest-timer completion plays the soft synthesized `timerDone`, not the
+  set-banked chord. Bench takes (spare explosion) live in
+  `assets/12-19-26/sounds/`. Sample types decode to
   an `AudioBuffer`; tone types synthesize — the synth also stands in as a
   silent-safe fallback.
   **Background lifecycle:** iOS suspends, interrupts, or closes the
