@@ -660,6 +660,22 @@ native plugins; no rewrite.
 - **Dev workflow:** `npm run build` (→ `out/`) → `npx cap sync ios` (copies
   assets + plugins) → `npx cap open ios` (Xcode) → pick signing team → run on
   device/simulator. Distribution: paid Apple Developer → TestFlight.
+- **Headless TestFlight ship (verified Dec 2026, no Xcode UI needed):**
+  `npm run build` → `npx cap sync ios` → bump `CURRENT_PROJECT_VERSION` in
+  `project.pbxproj` → `xcodebuild -project ios/App/App.xcodeproj -scheme App
+  -configuration Release -destination 'generic/platform=iOS'
+  -allowProvisioningUpdates archive -archivePath <path>` → `xcodebuild
+  -exportArchive -archivePath <path> -exportOptionsPlist <plist with method
+  app-store-connect + destination upload> -allowProvisioningUpdates`. The
+  Xcode-managed signing session on this Mac authenticates the upload.
+  ⚠️ Never trust a piped xcodebuild exit code (`| tail` masks failures):
+  grep for `BUILD SUCCEEDED` / `ARCHIVE SUCCEEDED`, and verify the built
+  product (scene manifest in Info.plist, new code in the binary/bundle)
+  before installing or uploading. A stale .app in DerivedData installs
+  silently after a failed build. If SPM compiles against a stale Capacitor
+  after a version bump, delete the derivedDataPath and rebuild.
+  TestFlight builds 8-10 are dead (8/9 pre-scene-migration, 10 had the
+  imperceptible Ken Burns); build 11 is the first good 2027-refresh build.
 - Supabase env (`NEXT_PUBLIC_SUPABASE_*`) is inlined at build time from
   `.env.local`, so the bundled app auth-gates + reads Supabase like the PWA.
 - **Native init** — `src/components/native/CapacitorInit.tsx` (mounted in
