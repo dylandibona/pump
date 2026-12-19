@@ -560,6 +560,60 @@
   animation: shimmer 2s infinite;
 }
 
+/* C1 — slow always-on CTA sweep. Replaces the dead group-hover shimmer
+   (hover never fires on iOS). Transform-only (WKWebView-safe): a gradient
+   strip translated across the button, one pass every ~6s, peak alpha ≤ .5.
+   Parent needs overflow-hidden (both CTA hosts already have it). */
+@keyframes shimmer-sweep {
+  0%   { transform: translateX(-100%); }
+  22%  { transform: translateX(100%); }
+  100% { transform: translateX(100%); }
+}
+
+.animate-shimmer-sweep {
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent 70%
+  );
+  animation: shimmer-sweep 6s linear infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer-sweep {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* D1 — bottom sheets spring in with a soft overshoot (CSS equivalent of a
+   framer spring ~stiffness 300 / damping 30; the Sheet primitive is Base UI
+   + transitions, not framer). Animates the `translate` property so it
+   overrides the Tailwind v4 starting-style slide instead of compounding
+   with it. Close keeps the existing fade/slide transition; the Overlay
+   Contract (90dvh clamp, pinned header/footer, 44px close) is untouched. */
+@keyframes sheet-spring-in {
+  0%   { translate: 0 3.5rem; opacity: 0; }
+  60%  { translate: 0 -0.375rem; opacity: 1; }
+  100% { translate: 0 0; opacity: 1; }
+}
+
+[data-slot="sheet-content"][data-side="bottom"] {
+  animation: sheet-spring-in 0.32s cubic-bezier(0.32, 0.72, 0.28, 1);
+}
+
+/* Reduced motion: sheets become a plain fade — no spring, no slide,
+   open or close. The overlay fade (opacity transition) is kept. */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="sheet-content"] {
+    animation: none !important;
+    translate: none !important;
+    transform: none !important;
+  }
+}
+
 .stagger-1 { animation-delay: 0.05s; }
 .stagger-2 { animation-delay: 0.10s; }
 .stagger-3 { animation-delay: 0.15s; }

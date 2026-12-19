@@ -513,7 +513,7 @@ export function CardioWorkout({ sessionId, planSession, onComplete }: CardioWork
                 disabled={!(parseInt(hours) || parseInt(minutes) || parseInt(seconds))}
               >
                 <span className="relative z-10">ADD ACTIVITY</span>
-                <div className="absolute inset-0 bg-gradient-to-r from-accent via-primary to-accent bg-[length:200%_100%] animate-shimmer opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div aria-hidden className="absolute inset-0 animate-shimmer-sweep" />
               </Button>
             </div>
           </motion.div>

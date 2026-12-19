@@ -111,12 +111,41 @@ export default function Home() {
     setPlan(getPlan());
   }, [cloudSync.dataVersion]);
 
-  // Cold start: no session is active, so any in-progress session is abandoned.
-  // Finalize the ones with logged data (so they show in history with a real
-  // status instead of a permanent "In Progress" row) and drop empty shells.
+  // Abandoned-session sweep. Finalize in-progress sessions with logged data
+  // (so they show in history with a real status instead of a permanent "In
+  // Progress" row) and drop empty shells. Runs on cold mount (view starts
+  // 'dashboard', so the first transition check passes) AND on every return to
+  // the dashboard view — an installed iOS PWA resuming from background often
+  // skips the remount, so a mount-only sweep could miss a lingering session.
+  // Guard: never runs while a session is active (activeSessionId set). That
+  // can't race the Back auto-finish either — handleBack runs
+  // finishOrDiscardSession and clears activeSessionId synchronously before
+  // setView('dashboard'), so by the time this effect sees the dashboard the
+  // just-left session is already finished. Transition-gated via prevViewRef so
+  // it never re-fires on unrelated re-renders while sitting on the dashboard.
+  // NOTE: finalizeAbandonedSessions never evaluates milestones (by design) —
+  // a milestone such a session crossed fires at the next real Finish.
+  const prevViewRef = useRef<View | null>(null);
   useEffect(() => {
+    const prev = prevViewRef.current;
+    prevViewRef.current = view;
+    if (view !== 'dashboard' || prev === 'dashboard') return; // only transitions INTO dashboard
+    if (activeSessionId) return; // never finalize the session being worked on
     if (finalizeAbandonedSessions()) setBootRefresh(v => v + 1);
-  }, []);
+  }, [view, activeSessionId]);
+
+  // Same sweep when the PWA returns to the foreground while already sitting on
+  // the dashboard (visibilitychange fires without any view transition). Same
+  // guard: inert whenever a session is active.
+  useEffect(() => {
+    if (view !== 'dashboard' || activeSessionId) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (finalizeAbandonedSessions()) setBootRefresh(v => v + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [view, activeSessionId]);
 
   // Pull the coach's active plan from Supabase (the primary plan path; paste
   // stays as a fallback). Inert when Supabase is unconfigured. Runs on load

@@ -237,7 +237,7 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
             size="lg"
           >
             <span className="relative z-10">Let&rsquo;s Go</span>
-            <div className="absolute inset-0 animate-shimmer opacity-0 group-hover:opacity-100 transition-opacity" />
+            <div aria-hidden className="absolute inset-0 animate-shimmer-sweep" />
           </Button>
         </motion.div>
 

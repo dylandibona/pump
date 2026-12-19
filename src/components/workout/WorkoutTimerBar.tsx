@@ -10,7 +10,7 @@
 // the Sheet triggered from the top nav.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { playSetCompleteFeedback } from '@/lib/sounds';
 
@@ -46,6 +46,7 @@ function fmt(sec: number): string {
 }
 
 export function WorkoutTimerBar({ startTime, metaLabel, exerciseName, intervalBadge, weightUnit, onToggleWeightUnit }: WorkoutTimerBarProps) {
+  const reduceMotion = !!useReducedMotion();
   const startMs = useMemo(() => new Date(startTime).getTime(), [startTime]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [restSeconds, setRestSeconds] = useState<number | null>(null); // total rest duration
@@ -190,12 +191,20 @@ export function WorkoutTimerBar({ startTime, metaLabel, exerciseName, intervalBa
                 <span className="text-[9px] tracking-[0.25em] uppercase font-bold" style={{ color: 'rgba(255,0,128,0.95)' }}>
                   {isDone ? 'Done' : 'Rest'}
                 </span>
-                <span
-                  className="font-display text-2xl tabular-nums text-white"
+                {/* C9 — final-5s per-second tick on the digits ONLY
+                    (scale 1 → 1.06 → 1, transform-only). Keying by the
+                    remaining second remounts the span so the keyframes
+                    re-run each tick. Timer logic above is untouched.
+                    Reduced motion: static digits. */}
+                <motion.span
+                  key={isUrgent && !reduceMotion ? restRemaining : 'rest-digits'}
+                  className="inline-block font-display text-2xl tabular-nums text-white"
                   style={{ textShadow: '0 0 10px rgba(255,0,128,0.7)' }}
+                  animate={isUrgent && !reduceMotion ? { scale: [1, 1.06, 1] } : undefined}
+                  transition={{ duration: 0.3, ease: 'easeOut' }}
                 >
                   {fmt(restRemaining ?? 0)}
-                </span>
+                </motion.span>
                 <button
                   onClick={stopRest}
                   className="w-7 h-7 rounded-md flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 transition-colors"

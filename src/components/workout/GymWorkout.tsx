@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Trophy, X, Plus, Copy, FileText, Check, Activity, Bike, Waves, Ship, Footprints, ChevronDown, ChevronUp, ArrowUpDown, Link2, Unlink2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -708,6 +708,29 @@ function ExerciseCard({
   const history = useMemo(() => getExerciseHistory(exercise.name, 3), [exercise.name]);
   const pr = useMemo(() => getPRForExercise(exercise.name), [exercise.name]);
 
+  // D3/C8 presentation state only — never touches logSet / useWorkout.
+  const reduceMotion = !!useReducedMotion();
+  // C8 — when a set gets logged (a planned slot fills, or a row appends),
+  // that row gets a single 250ms opacity/scale pulse. Detected by diffing
+  // the isPlanned flags against the previous render; purely visual, so a
+  // rare index-shift false positive after a removal is harmless.
+  const [pulseIdx, setPulseIdx] = useState<number | null>(null);
+  const plannedFlagsRef = useRef<boolean[]>(exercise.sets.map(s => !!s.isPlanned));
+  useEffect(() => {
+    const prevFlags = plannedFlagsRef.current;
+    const curFlags = exercise.sets.map(s => !!s.isPlanned);
+    plannedFlagsRef.current = curFlags;
+    let logged: number | null = null;
+    for (let i = 0; i < curFlags.length; i++) {
+      if (!curFlags[i] && (i >= prevFlags.length || prevFlags[i])) { logged = i; break; }
+    }
+    if (logged == null) return;
+    setPulseIdx(logged);
+    const t = window.setTimeout(() => setPulseIdx(null), 300);
+    return () => window.clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exercise.sets]);
+
   const handleAddSet = () => {
     const weight = isBodyweight ? 0 : parseInputWeight(newWeight, weightUnit);
     const reps = parseInt(newReps);
@@ -878,6 +901,10 @@ function ExerciseCard({
               <span>REPS</span>
               <span></span>
             </div>
+            {/* D3 — rows enter/leave with a ~200ms height+opacity collapse
+                instead of popping. Presentation only; set data/keys and the
+                logSet path are untouched. Reduced motion: plain fade. */}
+            <AnimatePresence initial={false}>
             {exercise.sets.map((set, index) => {
               const setNumber = index + 1 - exercise.sets.filter((s, i) => i < index && s.isWarmup).length;
 
@@ -886,10 +913,11 @@ function ExerciseCard({
                 return (
                   <motion.div
                     key={index}
-                    className="grid grid-cols-4 gap-2 items-center p-2 rounded-xl bg-secondary/10 border border-dashed border-white/10 cursor-pointer hover:border-primary/30 transition-colors"
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: index * 0.05 }}
+                    className="grid grid-cols-4 gap-2 items-center overflow-hidden p-2 rounded-xl bg-secondary/10 border border-dashed border-white/10 cursor-pointer hover:border-primary/30 transition-colors"
+                    initial={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
+                    animate={reduceMotion ? { opacity: 1 } : { opacity: 1, height: 'auto', paddingTop: 8, paddingBottom: 8 }}
+                    exit={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
+                    transition={{ duration: 0.2, ease: 'easeOut' }}
                     onClick={() => {
                       if (!set.isBodyweight) setNewWeight(set.weight > 0 ? displayWeight(set.weight, weightUnit) : '');
                       setIsBodyweight(set.isBodyweight ?? false);
@@ -917,12 +945,21 @@ function ExerciseCard({
               return (
                 <motion.div
                   key={index}
-                  className={`grid grid-cols-4 gap-2 items-center p-2 rounded-xl ${
+                  className={`grid grid-cols-4 gap-2 items-center overflow-hidden p-2 rounded-xl ${
                     set.isWarmup ? 'bg-secondary/20' : 'bg-secondary/40'
                   }`}
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.05 }}
+                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
+                  animate={
+                    reduceMotion
+                      ? { opacity: 1 }
+                      : pulseIdx === index
+                        // C8 — single 250ms opacity/scale confirm pulse on the
+                        // row whose set was just logged. No glow, no color.
+                        ? { opacity: [1, 0.72, 1], scale: [1, 1.02, 1], height: 'auto', paddingTop: 8, paddingBottom: 8 }
+                        : { opacity: 1, scale: 1, height: 'auto', paddingTop: 8, paddingBottom: 8 }
+                  }
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
+                  transition={pulseIdx === index ? { duration: 0.25, ease: 'easeOut' } : { duration: 0.2, ease: 'easeOut' }}
                 >
                   <span className={`font-display text-lg ${set.isWarmup ? 'text-muted-foreground' : 'text-foreground'}`}>
                     {set.isWarmup ? 'W' : setNumber}
@@ -965,6 +1002,7 @@ function ExerciseCard({
                 </motion.div>
               );
             })}
+            </AnimatePresence>
           </div>
         )}
 

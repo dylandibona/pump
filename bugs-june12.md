@@ -34,7 +34,11 @@ ESLint 0 errors, app boots. In-app interactions still want a device pass
   → `useWorkout.ts`, `GymWorkout.tsx`.
 
 ## Known issues (open)
-- **Lingering IN PROGRESS session** (noted Jun 17, unconfirmed) — a session
+- ~~**Lingering IN PROGRESS session**~~ — RESOLVED Dec 19 2026: the sweep now
+  also runs on every transition into the dashboard view and on PWA foreground
+  return, guarded on `activeSessionId` (see BACKLOG Dec 19 entry). Original
+  note kept below for the record.
+- **(original note)** (Jun 17, unconfirmed) — a session
   dated Jun 13 ("Session B") shows as IN PROGRESS in Recent/History though the
   user didn't back out of or start it accidentally. `finalizeAbandonedSessions`
   only runs on a cold mount (`useEffect([])`), but an installed iOS PWA often

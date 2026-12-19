@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Dumbbell, Clock, ClipboardList } from 'lucide-react';
 
 export type TabKey = 'workout' | 'history' | 'plan';
@@ -17,6 +17,7 @@ const TABS: { key: TabKey; label: string; Icon: React.ComponentType<{ className?
 ];
 
 export function BottomTabBar({ active, onChange }: BottomTabBarProps) {
+  const reduceMotion = !!useReducedMotion();
   return (
     <motion.nav
       className="fixed bottom-0 inset-x-0 z-40 border-t border-[color:var(--pump-border-card)] bg-[color:var(--pump-bg-card)]/95 backdrop-blur-md"
@@ -37,7 +38,14 @@ export function BottomTabBar({ active, onChange }: BottomTabBarProps) {
               aria-label={label}
               aria-current={isActive ? 'page' : undefined}
             >
-              <div className="relative">
+              {/* D2 — 200ms scale-settle on the selected icon. Transform
+                  only; the layoutId indicator animation below is unchanged.
+                  Reduced motion: no settle. */}
+              <motion.div
+                className="relative"
+                animate={isActive && !reduceMotion ? { scale: [1, 1.15, 1] } : { scale: 1 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+              >
                 <Icon
                   className={`w-5 h-5 transition-colors ${
                     isActive ? 'text-[color:var(--pump-hot)]' : 'text-[color:var(--pump-text-dim)] group-hover:text-[color:var(--pump-text-mid)]'
@@ -50,7 +58,7 @@ export function BottomTabBar({ active, onChange }: BottomTabBarProps) {
                     transition={{ type: 'spring', stiffness: 400, damping: 30 }}
                   />
                 )}
-              </div>
+              </motion.div>
               <span
                 className={`text-[9px] font-bold tracking-[0.18em] transition-colors ${
                   isActive ? 'text-[color:var(--pump-hot)]' : 'text-[color:var(--pump-text-dim)]'

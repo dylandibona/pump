@@ -522,7 +522,10 @@ On completion:
   only for in-session detection ("NEW BEST" badge).
 - **Sessions finish reliably (Pass 1 / "4a" fix)** — leaving an active
   session via Back **auto-finishes** it when anything was logged; empty
-  shells are discarded; a cold-mount sweep cleans pre-existing orphans.
+  shells are discarded; a guarded sweep cleans pre-existing orphans on cold
+  mount, on every transition into the dashboard view, and on PWA foreground
+  return (visibilitychange) while on the dashboard. The sweep never runs while
+  `activeSessionId` is set, so an active session can't be finalized.
   `completeSession` reads fresh from storage so it never silently no-ops.
 - **Mid-workout reorder** — dedicated reorder sheet (not inline drag);
   **handle-only drag** (grip starts the drag; body scrolls, so below-the-fold

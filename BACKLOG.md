@@ -4,6 +4,36 @@
 
 ## Completed
 
+### Dec 19 2026: Refresh quick wins (motion pass 1 + sweep fix)
+- [x] **Lingering IN PROGRESS session fixed** (`page.tsx`). The abandoned-session
+  sweep now also runs on every transition INTO the dashboard view
+  (prevViewRef-gated) and on visibilitychange→visible while sitting on the
+  dashboard (the iOS PWA resume case that skipped the cold-mount sweep). Both
+  triggers bail while `activeSessionId` is set, so an active session can never
+  be finalized; the Back auto-finish clears the id synchronously before
+  setView, so no race. Milestones still never evaluate on the sweep.
+- [x] **Dead CTA shimmer revived** (`globals.css` `shimmer-sweep`,
+  `Dashboard.tsx`, `CardioWorkout.tsx`). The "Let's Go" / cardio CTA shimmer
+  was gated on `group-hover`, which never fires on iOS. Now a transform-only
+  sweep, one pass per ~6s, peak alpha 0.3, killed under reduced motion.
+- [x] **Sheet spring at the primitive** (`globals.css` targeting
+  `[data-slot="sheet-content"][data-side="bottom"]`). Bottom sheets spring in
+  with a soft overshoot (320ms, CSS `translate` keyframes). sheet.tsx itself
+  untouched, so the Overlay Contract stands. Reduced motion: plain fade.
+- [x] **Set rows enter/leave physically** (`GymWorkout.tsx`). AnimatePresence
+  height+opacity collapse (~200ms, `initial={false}` so card mounts are
+  quiet); replaced the old x-slide stagger entrance (stagger is banned in V1).
+- [x] **Set-log confirm pulse** (`GymWorkout.tsx`). Single 250ms opacity/scale
+  pulse on the just-logged row, detected by diffing isPlanned flags per
+  render. Presentation only; logSet untouched.
+- [x] **Rest-timer final-5s digit tick** (`WorkoutTimerBar.tsx`). Digits-only
+  scale 1→1.06→1 per second while urgent, keyed remount re-runs the
+  keyframes. Timer logic byte-identical.
+- [x] **Tab select settle** (`BottomTabBar.tsx`). 200ms icon scale settle on
+  selection; existing indicator springs unchanged.
+- All new motion: transform/opacity only, ≤400ms, reduced-motion gated. Full
+  refresh plan lives in `DESIGN_REFRESH.md`.
+
 ### Sep 14 2026: Empty sessions stop counting as workouts
 - [x] **One definition of a workout.** `storage.hasLoggedData` (a logged set,
   a cardio entry, or a logged interval; planned placeholders don't count) now
@@ -210,10 +240,9 @@
 - [x] **Repurposed the wasted beach asset** — `pump-scene-beach.png` (formerly
   first-run only) now backs a History page header banner with the topline
   totals overlaid (replaced the 2-up stat cards).
-- [ ] **(bug, low pri) Lingering IN PROGRESS session** — an unfinished session
-  survives because `finalizeAbandonedSessions` only runs on cold mount and iOS
-  PWA resume skips the remount. Fix: also sweep on dashboard return (guarded).
-  See `bugs-june12.md`.
+- [x] **(bug) Lingering IN PROGRESS session** — FIXED Dec 19 2026 (see the
+  Dec 19 entry above): guarded sweep on dashboard return + PWA foreground
+  return.
 
 ### Jun 7 2026 session — Cardio cockpit + post-ship fixes
 - [x] **Cardio cinematic cockpit** — `CardioSceneHeader` (mockup §05) atop the
