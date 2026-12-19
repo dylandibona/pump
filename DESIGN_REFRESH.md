@@ -181,8 +181,9 @@ npm's bin dir on PATH, but npx works without it). Use it two ways:
 
 Global style block, appended to every prompt:
 
-> "Cinematic synthwave, dusk Miami, photographic realism with retrowave color
-> grading. Hot pink #FF0080 and cyan #00FFEE as volumetric light sources, deep
+> "Cinematic synthwave, Miami 1987, a fever dream of urban aspiration and
+> health, cool and slightly over the top, photographic realism with retrowave
+> color grading. Hot pink #FF0080 and cyan #00FFEE as volumetric light sources, deep
 > navy #0A0020 shadows, subtle film grain, anamorphic lens flare. No text, no
 > words, no watermark, no logo."
 
