@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import Image from 'next/image';
 import { motion } from 'framer-motion';
 import { Dumbbell, Activity, Download, Upload, ClipboardList, ChevronRight, Heart } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { Button } from '@/components/ui/button';
+import { SceneImage } from '@/components/ui/scene-image';
 import { getRecentSessions, getWorkoutStats, exportData, importMergeData, isWorkingSet } from '@/lib/storage';
 import { WorkoutSession, TrainerPlan } from '@/lib/types';
 import { parseSessionDate, sessionLabel } from '@/lib/utils';
@@ -164,13 +164,20 @@ export function Dashboard({ onStartWorkout, onViewHistory, onViewSession, onOpen
           transition={{ duration: 0.6, ease: 'easeOut' }}
           className="-mx-4 -mt-6"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/pump-header.png"
-            alt="PUMP"
-            className="w-full h-auto block select-none"
-            draggable={false}
-          />
+          {/* Layered hero (2027 refresh): the sunset scene breathes behind a
+              separate wordmark layer — the old pump-header.png baked them
+              together, so the scene could never move. One Ken Burns layer per
+              screen (this is the dashboard's). */}
+          <div className="relative w-full overflow-hidden" style={{ aspectRatio: '3 / 1' }}>
+            <SceneImage src="/pump-scene-hero.jpg" kenBurns />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/pump-wordmark-script.png"
+              alt="PUMP"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[58%] h-auto select-none"
+              draggable={false}
+            />
+          </div>
         </motion.div>
 
         {/* Plan chip + inline BP heart button — one row, per mockup §01.
@@ -661,7 +668,7 @@ function EmptyState({ onStart }: { onStart: () => void }) {
       transition={{ delay: 0.5 }}
       whileTap={{ scale: 0.99 }}
     >
-      <Image src="/pump-scene-beach.png" alt="" fill priority className="object-cover" />
+      <SceneImage src="/pump-scene-beach.jpg" />
       <div
         className="absolute inset-x-0 bottom-0 p-6 text-center"
         style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(10,0,32,0.65) 100%)' }}

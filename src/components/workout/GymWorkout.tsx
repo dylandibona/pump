@@ -154,6 +154,7 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
   // has it decoded by the time the first set lands.
   useEffect(() => {
     preloadSound('setComplete');
+    preloadSound('workoutComplete');
   }, []);
 
   // Play sound + fire the full-screen reward when a new PR is achieved.
@@ -626,7 +627,7 @@ export function GymWorkout({ sessionId, planSession, onComplete }: GymWorkoutPro
             // The PR moment: same assets, text, and layout as the old
             // PRMomentScreen. No sound here; playPRFeedback already fired above.
             moment={{
-              backdrop: '/pump-pr-burst.png',
+              backdrop: '/pump-pr-burst.jpg',
               wordmark: '/new-PR.png',
               wordmarkAlt: 'New PR!',
               copy: prMoment.exercise,

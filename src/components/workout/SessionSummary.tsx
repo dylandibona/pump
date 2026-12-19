@@ -244,7 +244,7 @@ export function SessionSummary({ session: initialSession, onClose, newPRs = [], 
           transition={{ duration: 0.5 }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/pump-scene-complete.png" alt="" className="absolute inset-0 w-full h-full object-cover select-none" draggable={false} />
+          <img src="/pump-scene-complete.jpg" alt="" className="absolute inset-0 w-full h-full object-cover select-none" draggable={false} />
           <div
             className="absolute inset-0"
             style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.15) 0%, rgba(10,0,32,0.0) 30%, rgba(10,0,32,0.0) 55%, rgba(10,0,32,0.62) 100%)' }}

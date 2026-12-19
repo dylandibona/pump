@@ -31,7 +31,7 @@ import { fetchActivePlan } from '@/lib/plan-sync';
 import { pushUnsyncedSessions, pullRemoteSessions } from '@/lib/session-sync';
 import { pushUnsyncedBP } from '@/lib/bp-sync';
 import { markMomentShown, type QueuedMoment } from '@/lib/milestones';
-import { preloadSound } from '@/lib/sounds';
+import { preloadSound, playWorkoutStartFeedback, playWorkoutCompleteFeedback } from '@/lib/sounds';
 import { parseSessionDate, sessionLabel, isNonStrengthSession } from '@/lib/utils';
 import { PlanLoader } from '@/components/workout/PlanLoader';
 
@@ -186,12 +186,22 @@ export default function Home() {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
+  // Warm the session-bookend cues (fetch + decode) so the first "Let's Go"
+  // doesn't race the network. Context creation without a gesture is fine —
+  // it just starts suspended; the tap resumes it.
+  useEffect(() => {
+    preloadSound('workoutStart');
+    preloadSound('workoutComplete');
+  }, []);
+
   const suggestedSessionId = plan ? getNextPlanSession(plan) : null;
 
   const handleStartWorkout = useCallback((type: WorkoutType, date: string, planSession?: PlanSession) => {
     // Persist planSession.id onto the WorkoutSession so plan rotation can
     // match deterministically next time (review M6). Free-form (non-plan)
     // sessions pass undefined and stay untagged.
+    // Inside the "Let's Go" tap, so the cue's AudioContext work is gesture-backed.
+    playWorkoutStartFeedback();
     const newSession = startSession(type, date, planSession?.id);
     setActiveSessionId(newSession.id);
     setActivePlanSession(planSession ?? null);
@@ -231,6 +241,9 @@ export default function Home() {
       setIsEditingExisting(false);
       setView('session-detail');
     } else {
+      // Victory motif on a real finish only — an edit re-save (the branch
+      // above) is bookkeeping, not a workout ending.
+      playWorkoutCompleteFeedback();
       const moments = result?.moments ?? [];
       // Still inside the Finish tap, so warming the moment sounds here is
       // gesture-backed on iOS.

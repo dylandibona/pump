@@ -76,7 +76,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
 function Splash() {
   return (
     <div className="min-h-screen relative overflow-hidden" style={{ background: '#0A0020' }}>
-      <Image src="/pump-scene-empty.png" alt="" fill className="object-cover opacity-90" priority />
+      <Image src="/pump-scene-empty.jpg" alt="" fill className="object-cover opacity-90" priority />
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.25) 0%, rgba(10,0,32,0.0) 50%, rgba(10,0,32,0.55) 100%)' }} />
       <div className="absolute inset-0 flex items-center justify-center px-6">
         <motion.div
@@ -159,7 +159,7 @@ function SignIn() {
           sunset, palm silhouettes flanking. Different brand moment from the
           dashboard's energetic neon banner (calm arrival energy). */}
       <Image
-        src="/pump-scene-empty.png"
+        src="/pump-scene-empty.jpg"
         alt=""
         fill
         priority

@@ -2,7 +2,7 @@
 
 // Cinematic cardio "start" header (mockup §05 / CardioMock). The atmospheric
 // counterpart to the gym cockpit band (WorkoutTimerBar): a full-bleed
-// `pump-scene-cardio.png` neon-highway scene carrying the session meta
+// `pump-scene-cardio.jpg` neon-highway scene carrying the session meta
 // ("CARDIO · RUN" cyan caps), an inline-editable session name (Pacifico —
 // cardio has no name UI elsewhere, so we derive a default and let it be
 // renamed in-session), and a giant centered timer at the vanishing point
@@ -97,7 +97,7 @@ export function CardioSceneHeader({
           layout constraints inside the scroll container). */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/pump-scene-cardio.png"
+        src="/pump-scene-cardio.jpg"
         alt=""
         className="absolute inset-0 w-full h-full object-cover select-none"
         draggable={false}

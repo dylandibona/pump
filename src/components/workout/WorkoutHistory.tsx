@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Dumbbell, Activity, Inbox } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { SceneImage } from '@/components/ui/scene-image';
 import { getWorkoutData, deleteSession, getPlan, sessionVolume, hasLoggedData } from '@/lib/storage';
 import { WorkoutSession } from '@/lib/types';
 import { parseSessionDate, sessionLabel } from '@/lib/utils';
@@ -116,7 +116,9 @@ export function WorkoutHistory({ onBack, onViewSession }: WorkoutHistoryProps) {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.5 }}
         >
-          <Image src="/pump-scene-beach.png" alt="" fill priority className="object-cover" style={{ objectPosition: 'center 35%' }} />
+          {/* Boardwalk-at-dusk band (2027 refresh) — History finally gets its
+              own scene instead of borrowing the dashboard beach. */}
+          <SceneImage src="/pump-scene-history.jpg" kenBurns />
           {/* Center-weighted scrim — the stats sit vertically centered over the
               bright horizon band, so darken the middle to keep white text legible. */}
           <div

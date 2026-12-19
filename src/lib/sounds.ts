@@ -6,25 +6,47 @@
 // duck or pause on every set). If Web Audio is unavailable we fall back to
 // an Audio element — degraded behavior but the sound still plays.
 
-type SoundType = 'setComplete' | 'prAchieved' | 'timerDone' | 'momentMilestone' | 'momentRare';
+type SoundType =
+  | 'setComplete'
+  | 'prAchieved'
+  | 'timerDone'
+  | 'momentMilestone'
+  | 'momentRare'
+  | 'workoutStart'
+  | 'workoutComplete';
 
-// Sampled (file-backed) sounds. The big cinematic explosion is RESERVED for
-// PRs — it used to be mapped to every type, so it fired on every set, every
-// rest-timer finish, and every interval step ("explosion at strange times").
-// `setComplete` and `timerDone` are now synthesized (see playTone) so only an
-// actual PR detonates. To swap in a generated 80s-synth asset later, just add
-// its path here (e.g. setComplete: '/set-complete.mp3') — playSound prefers a
-// sample when one is mapped and falls back to the synth otherwise.
-const SAMPLE_SOUNDS: Partial<Record<SoundType, string>> = {
-  prAchieved: '/Short But Huge, Very Action Bomb Movie Explosion.mp3',
-  // Generated 80s-synth set-complete cue. Distinct from the PR explosion, so
-  // logging a set no longer detonates. timerDone stays synthesized (see TONES).
+// Sampled (file-backed) sounds. A cue may map to a POOL of takes — playSound
+// picks one at random each fire so repeated cues don't go stale (the Dec 2026
+// ElevenLabs pack shipped multiple keeper takes for some cues on purpose).
+// The explosion is RESERVED for PRs — it used to be mapped to every type, so
+// it fired on every set, every rest-timer finish, and every interval step.
+// timerDone stays synthesized (see TONES).
+const SAMPLE_SOUNDS: Partial<Record<SoundType, string | string[]>> = {
+  // Chaotic sub-bass detonation, hand-trimmed to a 2.2s hit (ElevenLabs).
+  prAchieved: '/pr-explosion.mp3',
+  // Single distorted power chord through a tube amp — "set banked".
   setComplete: '/set-complete.mp3',
   // Milestone moments (Pass 3). MomentScreen plays them by path through
   // playSampleSound; listed here so preloadSound can warm the buffer first.
   momentMilestone: '/moment-milestone.mp3',
   momentRare: '/moment-rare.mp3',
+  // Session bookends. Start is a random pool: a rising synthwave sting or one
+  // of three 1987-turbo engine revs — sometimes synths, sometimes a turbo.
+  workoutStart: [
+    '/workout-start.mp3',
+    '/workout-start-rev1.mp3',
+    '/workout-start-rev2.mp3',
+    '/workout-start-rev3.mp3',
+  ],
+  workoutComplete: '/workout-finish.mp3',
 };
+
+// Resolve a cue to one concrete sample path (random pick from a pool).
+function samplePath(type: SoundType): string | undefined {
+  const entry = SAMPLE_SOUNDS[type];
+  if (Array.isArray(entry)) return entry[Math.floor(Math.random() * entry.length)];
+  return entry;
+}
 
 // Synth recipes for the non-PR cues — short, bright, Miami-neon. Two detuned
 // voices through a lowpass with a fast pluck envelope reads as "80s synth"
@@ -215,8 +237,9 @@ function playFallback(src: string, volume: number): void {
  */
 export function preloadSound(type: SoundType): void {
   if (typeof window === 'undefined') return;
-  const src = SAMPLE_SOUNDS[type];
-  if (src) void loadBuffer(src);
+  const entry = SAMPLE_SOUNDS[type];
+  if (Array.isArray(entry)) entry.forEach((src) => void loadBuffer(src));
+  else if (entry) void loadBuffer(entry);
   else getCtx(); // synth tone — just warm the AudioContext
 }
 
@@ -228,7 +251,7 @@ export function preloadSound(type: SoundType): void {
  */
 export function playSound(type: SoundType, volume: number = 0.5): void {
   if (typeof window === 'undefined') return;
-  const src = SAMPLE_SOUNDS[type];
+  const src = samplePath(type);
   // playSound is always invoked from a tap handler, so readyCtx's resume or
   // rebuild is gesture-backed. It used to resume only 'suspended', which left
   // an 'interrupted' or closed context (the usual state after the app was
@@ -237,7 +260,8 @@ export function playSound(type: SoundType, volume: number = 0.5): void {
 
   // No sample mapped → synthesize the tone (set-complete / timer-done).
   if (!src) {
-    if (ctx) playTone(ctx, TONES[type as 'setComplete' | 'timerDone'], volume);
+    const recipe = TONES[type as 'setComplete' | 'timerDone'];
+    if (ctx && recipe) playTone(ctx, recipe, volume);
     return;
   }
 
@@ -365,4 +389,16 @@ export function playSetCompleteFeedback(): void {
 export function playPRFeedback(): void {
   playSound('prAchieved', 0.6);
   vibrate([100, 50, 100]);
+}
+
+/** Session start cue — synthwave sting or an engine rev (random pool). */
+export function playWorkoutStartFeedback(): void {
+  playSound('workoutStart', 0.5);
+  vibrate(60);
+}
+
+/** Session finish cue — the 5s victory motif. */
+export function playWorkoutCompleteFeedback(): void {
+  playSound('workoutComplete', 0.5);
+  vibrate([80, 40, 80]);
 }

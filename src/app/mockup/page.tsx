@@ -233,7 +233,7 @@ function GymCockpitMock() {
     <div className="mx-4 rounded-3xl overflow-hidden relative" style={{ boxShadow: '0 16px 48px -16px rgba(255,0,128,0.25)' }}>
       {/* ─── Atmospheric timer header — gym scene as a dark band, V3 chrome ─── */}
       <div className="relative">
-        <Image src="/pump-scene-gym.png" alt="" width={1920} height={680} className="w-full h-[170px] object-cover" />
+        <Image src="/pump-scene-gym.jpg" alt="" width={1920} height={680} className="w-full h-[170px] object-cover" />
         <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.55) 0%, rgba(10,0,32,0.7) 60%, rgba(10,0,32,0.85) 100%)' }} />
         <div className="absolute inset-0 flex flex-col">
           <div className="px-5 pt-4 flex items-start justify-between">
@@ -392,7 +392,7 @@ function GymCockpitMock() {
 function PRMomentMock() {
   return (
     <div className="mx-4 rounded-3xl overflow-hidden relative" style={{ aspectRatio: '3/4', boxShadow: '0 16px 48px -16px rgba(139,0,255,0.5)' }}>
-      <Image src="/pump-pr-burst.png" alt="" fill className="object-cover" />
+      <Image src="/pump-pr-burst.jpg" alt="" fill className="object-cover" />
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-8">
         <p className="text-[10px] tracking-[0.4em] uppercase font-bold" style={{ color: 'rgba(0,255,238,0.95)', textShadow: '0 0 12px rgba(0,255,238,0.7)' }}>
           New Personal Record
@@ -416,7 +416,7 @@ function WorkoutCompleteMock() {
     <div className="mx-4 rounded-3xl overflow-hidden" style={{ boxShadow: '0 16px 48px -16px rgba(255,0,128,0.4)' }}>
       {/* ─── Hero band — image + title overlay ─── */}
       <div className="relative h-[260px]">
-        <Image src="/pump-scene-complete.png" alt="" fill className="object-cover" />
+        <Image src="/pump-scene-complete.jpg" alt="" fill className="object-cover" />
         <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.15) 0%, rgba(10,0,32,0.0) 30%, rgba(10,0,32,0.0) 60%, rgba(10,0,32,0.55) 100%)' }} />
         <div className="absolute inset-0 flex flex-col justify-end p-6">
           <p className="text-[11px] tracking-[0.4em] uppercase font-bold mb-1"
@@ -516,7 +516,7 @@ function WorkoutCompleteMock() {
 function CardioMock() {
   return (
     <div className="mx-4 rounded-3xl overflow-hidden relative" style={{ aspectRatio: '4/5', boxShadow: '0 16px 48px -16px rgba(255,0,128,0.4)' }}>
-      <Image src="/pump-scene-cardio.png" alt="" fill className="object-cover" />
+      <Image src="/pump-scene-cardio.jpg" alt="" fill className="object-cover" />
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.0) 30%, rgba(0,0,0,0.0) 60%, rgba(0,0,0,0.45) 100%)' }} />
       <div className="absolute inset-0 flex flex-col">
         <div className="px-6 pt-7">
@@ -557,7 +557,7 @@ function CardioMock() {
 function EmptyStateMock() {
   return (
     <div className="mx-4 rounded-3xl overflow-hidden relative" style={{ aspectRatio: '3/4', boxShadow: '0 16px 48px -16px rgba(139,0,255,0.5)' }}>
-      <Image src="/pump-scene-empty.png" alt="" fill className="object-cover" />
+      <Image src="/pump-scene-empty.jpg" alt="" fill className="object-cover" />
       <div className="absolute inset-x-0 bottom-0 p-6 text-center"
         style={{ background: 'linear-gradient(180deg, transparent 0%, rgba(10,0,32,0.65) 100%)' }}>
         <p className="text-[11px] tracking-[0.35em] uppercase font-bold" style={{ color: 'rgba(0,255,238,0.95)', textShadow: '0 0 14px rgba(0,255,238,0.6)' }}>
@@ -705,7 +705,7 @@ function SignInMock() {
           night sky at top (room for wordmark), sunset + palm silhouettes at the
           bottom (atmosphere for the form). Different brand moment from the
           dashboard's energetic neon banner. */}
-      <Image src="/pump-scene-empty.png" alt="" fill className="object-cover" style={{ objectPosition: 'center center' }} />
+      <Image src="/pump-scene-empty.jpg" alt="" fill className="object-cover" style={{ objectPosition: 'center center' }} />
       {/* Gentle vignette only at the bottom so the form has guaranteed contrast */}
       <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.0) 0%, rgba(10,0,32,0.0) 50%, rgba(10,0,32,0.45) 80%, rgba(10,0,32,0.8) 100%)' }} />
 

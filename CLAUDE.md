@@ -90,10 +90,19 @@ at `_archive/DESIGN_SYSTEM_v1.md`.
 - `src/lib/sounds.ts` — Web Audio API playback (sounds mix over music instead
   of ducking iOS audio session). **Explosion (`prAchieved`) is reserved for
   PRs only** — it used to be mapped to every cue, so it detonated on every set/
-  rest-timer/interval. `setComplete` plays a generated 80s-synth asset
-  (`/set-complete.mp3` via `SAMPLE_SOUNDS`); `timerDone` is a synthesized tone
-  (`playTone` / `TONES`). Sample types decode to an `AudioBuffer`; tone types
-  synthesize — the synth also stands in as a silent-safe fallback.
+  rest-timer/interval. **Dec 2026 ElevenLabs pack:** `prAchieved` is
+  `/pr-explosion.mp3` (chaotic sub-bass detonation, hand-trimmed to 2.2s);
+  `setComplete` (`/set-complete.mp3`) is now a single distorted tube-amp power
+  chord; `timerDone` stays a synthesized tone (`playTone` / `TONES`). Two
+  session bookend cues: `workoutStart` (fired in `page.handleStartWorkout`,
+  inside the Let's Go tap) and `workoutComplete` (fired in
+  `page.handleWorkoutComplete` on real finishes only — never on an edit
+  re-save). `SAMPLE_SOUNDS` entries may be a **pool** (`string[]`) and
+  `playSound` picks a random take per fire; `workoutStart` is a 4-take pool
+  (synthwave sting + three 1987-turbo engine revs). Bench takes (guitar riffs,
+  spare explosion) live in `assets/12-19-26/sounds/`. Sample types decode to
+  an `AudioBuffer`; tone types synthesize — the synth also stands in as a
+  silent-safe fallback.
   **Background lifecycle:** iOS suspends, interrupts, or closes the
   AudioContext when the app is backgrounded, and can also leave it reporting
   `running` with a frozen clock and no output. Every cue gets its context from
@@ -494,9 +503,23 @@ On completion:
   else: caps tracked for chrome, sentence-case for body, `tabular-nums` for
   numbers). **Space Mono retired.** `font-mono` className auto-falls-through
   to Outfit via `--font-mono`.
-- **Brand assets** — dashboard hero is `pump-header.png` (neon cursive on a
-  retrowave scene). Sign-in is `pump-scene-empty.png` + `letspump3-transparent.png`.
-  PR moment is `pump-pr-burst.png` + `new-PR.png`. Inventory in `DESIGN.md §7`.
+- **Brand assets (2027 refresh, Dec 2026 generation set)** — every scene is a
+  compressed JPEG from one prompt family (`DESIGN_REFRESH.md §E`); the raw
+  picks live in `assets/12-19-26/`. Dashboard hero is now **layered**:
+  `pump-scene-hero.jpg` (sunset band, Ken Burns) under
+  `pump-wordmark-script.png` (brush-script PUMP on transparency) —
+  `pump-header.png` (baked wordmark) survives only in the mockup gallery.
+  Scenes: `pump-scene-gym/cardio/complete/empty/beach/history.jpg` (History
+  has its own boardwalk band now instead of borrowing the beach). PR moment is
+  `pump-pr-burst.jpg` + `new-PR.png`; the four milestone backdrops
+  (`moment-volume/sessions/streak/rare.jpg`) were regenerated in the same
+  family. App icon (iOS catalog + PWA 192/512 + apple-touch + favicon) is the
+  chrome dumbbell on near-black. **`SceneImage`**
+  (`src/components/ui/scene-image.tsx`) is the one way to render a scene:
+  plain `<img>` cover fill with an optional `kenBurns` breath
+  (`.scene-kenburns`, 36s transform-only cycle, disabled under
+  reduced-motion); max one Ken Burns layer per screen (dashboard hero,
+  History banner). Inventory in `DESIGN.md §7`.
 - **Auth gate (Supabase)** — `AuthGate` hard-gates the whole app behind email
   login when `NEXT_PUBLIC_SUPABASE_*` are set; ungated/localStorage-only when
   unset. Single user. Health data, so RLS + an authed session are the only

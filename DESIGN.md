@@ -119,17 +119,27 @@ contract.
 
 ## 7. Asset inventory
 
-**Active / brand assets (in use):**
-- `pump-header.png` — neon "Pump" banner, dashboard hero (V3)
+**Active / brand assets (in use — Dec 2026 refresh family, one prompt system,
+raw picks in `assets/12-19-26/`):**
+- `pump-scene-hero.jpg` + `pump-wordmark-script.png` — the layered dashboard
+  hero: sunset band with a Ken Burns breath under the brush-script PUMP
+  wordmark (V3). Replaces `pump-header.png`, which baked the two together
+  (kept only for the mockup gallery).
 - `letspump3-transparent.png` — brushy "Let's Pump!" wordmark, sign-in splash (V3)
 - `new-PR.png`: wordmark over the PR burst (V3, the PR moment in `MomentScreen`)
-- `pump-pr-burst.png` — vertical 3:4 starburst backdrop for the PR moment
-- `pump-scene-empty.png` — floating dumbbell night-sky, sign-in + splash
-- `pump-scene-beach.png` — beach scene, dashboard first-run empty state (in use)
-- `pump-scene-complete.png` — sunset balcony, workout-complete hero band (in use)
-- `pump-scene-gym.png` — neon gym, cockpit atmospheric header in `WorkoutTimerBar` (in use)
-- `pump-scene-cardio.png` — neon highway, reserved for the deferred cardio "start" splash
-- `pump-icon-192.png` / `pump-icon-512.png` / `apple-touch-icon.png` — PWA icons (wordmark)
+- `pump-pr-burst.jpg` — full-screen starburst backdrop for the PR moment
+- `pump-scene-empty.jpg` — floating dumbbell night-sky, sign-in + splash
+- `pump-scene-beach.jpg` — dawn beach, dashboard first-run empty state
+- `pump-scene-history.jpg` — boardwalk at dusk, History banner (Ken Burns)
+- `pump-scene-complete.jpg` — sunset balcony, workout-complete hero band
+- `pump-scene-gym.jpg` — neon gym, cockpit atmospheric header in `WorkoutTimerBar`
+- `pump-scene-cardio.jpg` — neon highway, `CardioSceneHeader` cockpit band
+- `pump-icon-192.png` / `pump-icon-512.png` / `apple-touch-icon.png` /
+  `src/app/icon.png` / iOS `AppIcon.appiconset` — chrome dumbbell icon
+  (pink rim left, cyan rim right, near-black field)
+
+Scenes render through `SceneImage` (`src/components/ui/scene-image.tsx`);
+`kenBurns` is opt-in and capped at one layer per screen.
 
 **Milestone moments (compressed final formats; used by `src/lib/milestones.ts` through `MomentScreen`):**
 - `/moment-volume.jpg`: backdrop (JPEG)
@@ -148,9 +158,13 @@ The earlier `.png` backdrops for these moments are deleted. Use the paths above.
 - `RETROWAVE_SCENE.html` + `palms/palm_*.svg` — orphaned reference for the
   unused `RetrowaveScene.tsx` component.
 
-**Audio:**
-- `Short But Huge, Very Action Bomb Movie Explosion.mp3` — PR reward sound,
-  played via Web Audio (see `src/lib/sounds.ts`).
+**Audio (Dec 2026 ElevenLabs pack; all via Web Audio, see `src/lib/sounds.ts`):**
+- `/pr-explosion.mp3` — PR reward: chaotic sub-bass detonation, 2.2s tight cut.
+- `/set-complete.mp3` — single distorted tube-amp power chord ("set banked").
+- `/workout-start.mp3` + `/workout-start-rev1..3.mp3` — session-start pool
+  (random per fire): synthwave sting or a 1987-turbo engine rev.
+- `/workout-finish.mp3` — 5s synthwave victory motif on Finish.
+- Bench takes (guitar riffs, spare explosion) in `assets/12-19-26/sounds/`.
 
 ---
 

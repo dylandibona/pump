@@ -4,6 +4,27 @@
 
 ## Completed
 
+### Dec 19 2026 (later): Refresh asset integration (imagery + sound pass)
+- [x] **New scene family wired in** (13 ChatGPT generations + round 2
+  portraits, one prompt family, compressed to JPEG ≤ 320KB each). Scenes are
+  now `.jpg`: gym/cardio cockpits, complete, sign-in/splash, first-run beach,
+  PR burst, and a new dedicated History boardwalk band. All four milestone
+  backdrops regenerated in-family (same filenames, no code change).
+- [x] **Layered dashboard hero** — `pump-scene-hero.jpg` breathing (Ken Burns)
+  under the new `pump-wordmark-script.png` overlay; `pump-header.png` retired
+  from the live app (mockup gallery only).
+- [x] **`SceneImage` component + `.scene-kenburns`** (36s transform-only
+  breath, reduced-motion gated, max one layer per screen — dashboard hero and
+  History banner have it today).
+- [x] **App icon replaced everywhere** — chrome dumbbell on near-black: iOS
+  asset catalog (build 8 will carry it), PWA 192/512, apple-touch, favicon.
+- [x] **ElevenLabs sound pack wired** (`sounds.ts`): PR explosion
+  (`/pr-explosion.mp3`, 2.2s chaotic detonation), set-complete tube-amp power
+  chord, and two new session bookends — `workoutStart` (random 4-take pool:
+  synthwave sting + three engine revs) and `workoutComplete` (victory motif).
+  `SAMPLE_SOUNDS` supports pools with a random pick per fire. Bench takes
+  (riffs, spare explosion) parked in `assets/12-19-26/sounds/`.
+
 ### Dec 19 2026: Refresh quick wins (motion pass 1 + sweep fix)
 - [x] **Lingering IN PROGRESS session fixed** (`page.tsx`). The abandoned-session
   sweep now also runs on every transition INTO the dashboard view

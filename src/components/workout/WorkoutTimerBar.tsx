@@ -1,7 +1,7 @@
 'use client';
 
 // Atmospheric cockpit header (mockup §02), anchored sticky at the top of the
-// active gym view. A cropped `pump-scene-gym.png` band carries the session
+// active gym view. A cropped `pump-scene-gym.jpg` band carries the session
 // meta (cyan caps), the current exercise name (Pacifico), the live elapsed
 // clock, and the rest controls — quick-start presets, or a prominent live
 // countdown that pulses (glow-state--urgent) in its final seconds. All timer
@@ -103,7 +103,7 @@ export function WorkoutTimerBar({ startTime, metaLabel, exerciseName, intervalBa
       {/* Scene backdrop — gym scene cropped to a dark band. Plain img matches
           the dashboard hero pattern (no next/image layout constraints). */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/pump-scene-gym.png" alt="" className="absolute inset-0 w-full h-full object-cover select-none" draggable={false} />
+      <img src="/pump-scene-gym.jpg" alt="" className="absolute inset-0 w-full h-full object-cover select-none" draggable={false} />
       <div
         className="absolute inset-0"
         style={{ background: 'linear-gradient(180deg, rgba(10,0,32,0.62) 0%, rgba(10,0,32,0.72) 55%, rgba(10,0,32,0.88) 100%)' }}
