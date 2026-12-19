@@ -521,7 +521,8 @@ On completion:
   chrome dumbbell on near-black. **`SceneImage`**
   (`src/components/ui/scene-image.tsx`) is the one way to render a scene:
   plain `<img>` cover fill with an optional `kenBurns` breath
-  (`.scene-kenburns`, 36s transform-only cycle, disabled under
+  (`.scene-kenburns`, 22s transform-only cycle — retuned from 36s/1.07 after
+  the breath proved imperceptible on device, disabled under
   reduced-motion); max one Ken Burns layer per screen (dashboard hero,
   History banner). Inventory in `DESIGN.md §7`.
 - **Auth gate (Supabase)** — `AuthGate` hard-gates the whole app behind email

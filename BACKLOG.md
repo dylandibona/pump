@@ -42,7 +42,8 @@
 - [x] **Layered dashboard hero** — `pump-scene-hero.jpg` breathing (Ken Burns)
   under the new `pump-wordmark-script.png` overlay; `pump-header.png` retired
   from the live app (mockup gallery only).
-- [x] **`SceneImage` component + `.scene-kenburns`** (36s transform-only
+- [x] **`SceneImage` component + `.scene-kenburns`** (22s transform-only,
+  retuned from 36s/1.07 after on-device feedback; browser-QA verified moving
   breath, reduced-motion gated, max one layer per screen — dashboard hero and
   History banner have it today).
 - [x] **App icon replaced everywhere** — chrome dumbbell on near-black: iOS
